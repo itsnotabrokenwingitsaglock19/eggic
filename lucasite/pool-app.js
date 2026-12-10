@@ -178,9 +178,12 @@ export function startPool(release) {
     if (kind === 'down') {
       // A touch on an icon of the open hidden UI is not for the liquid, nor
       // for the instrument.
-      const onIcon = ui.down(touch.id, fromMiddle(spot), touches.list().length === 1, nowMs);
+      // A touch on the hold spot only holds a note: it is not for the
+      // hidden UI either, so a finger resting there never opens it.
+      const holds = instrument.wouldHold(touch, view.placement);
+      const onIcon = holds ? false : ui.down(touch.id, fromMiddle(spot), touches.list().length === 1, nowMs);
       instrument.touch(kind, touch, touches.list(), view.placement, !onIcon);
-      if (!onIcon) shape.down(touch.id, spot, nowMs);
+      if (!onIcon && !holds) shape.down(touch.id, spot, nowMs);
       tuningFingersLeaveTheLiquid();
     } else if (kind === 'move') {
       ui.move(touch.id, fromMiddle(spot));

@@ -125,6 +125,23 @@ export default {
     around: { softMm: 1, strength: 0.08 }, // a faint shade all round the liquid
   },
 
+  // The hold: an invisible spot on the background, to the lower left of the
+  // egg. A finger resting there catches the note that is sounding, or the
+  // next one played, and keeps it going, a little quieter, under whatever
+  // is played after. When the finger lifts, the note fades out. Lengths are
+  // measured from the egg. All stand-ins.
+  hold: {
+    kind: 'drone', // 'pedal' instead: every note that is left rings on and fades
+    aboveBaseMm: 13, // the spot begins this far above the egg's base
+    belowBaseMm: 7, // and ends this far below it, just above the broom
+    edgeMm: 4, // a strip at the page's left edge is left free
+    gapMm: 1.5, // it keeps this far from the egg's outline
+    rightMm: 0, // it reaches right as far as the egg's axis
+    level: 0.8, // how loud the held note stays, as a share of how loud it was
+    fadeSeconds: 1.5, // let go, it is all but gone after this long
+    tails: 6, // for the pedal: how many notes may ring at once
+  },
+
   // The hidden UI, found by a long press on the background: the broom,
   // which stills the surface. The shop door will sit beside it, 9 mm right
   // of the egg's axis; it is not built yet.
