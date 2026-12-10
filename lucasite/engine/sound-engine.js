@@ -382,9 +382,19 @@ export function createSoundEngine({ basePath, settings, meter }) {
     return true;
   }
 
+  // Leave a sound to fade out slowly, all but gone after `seconds`. It is
+  // kept among the tails until it has ended, so that it can still be
+  // silenced at once (stopAll).
+  function leave(voice, seconds) {
+    const now = context.currentTime;
+    release(voice, seconds / 3);
+    while (tails.length > 0 && tails[0].until <= now) tails.shift();
+    tails.push({ voice, until: now + (seconds / 3) * 8 });
+  }
+
   // Let every held sound go: it fades out, all but gone after `seconds`.
   function letGo(seconds) {
-    for (const voice of held.splice(0)) release(voice, seconds / 3);
+    for (const voice of held.splice(0)) leave(voice, seconds);
   }
 
   // A tail is a touch's sound that is taken from its touch and left to fade
@@ -394,10 +404,7 @@ export function createSoundEngine({ basePath, settings, meter }) {
     const voice = voices.get(id);
     if (!voice) return false;
     voices.delete(id);
-    const now = context.currentTime;
-    release(voice, seconds / 3);
-    while (tails.length > 0 && tails[0].until <= now) tails.shift();
-    tails.push({ voice, until: now + (seconds / 3) * 8 });
+    leave(voice, seconds);
     while (tails.length > most) release(tails.shift().voice);
     return true;
   }

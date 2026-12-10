@@ -112,6 +112,19 @@ export function startLit(release, createLook) {
       heightMm: (view.placement.baseY - reading.touch.y) / view.placement.pxPerMm,
     };
     look.press(reading ? reading.cell : null, scale(), instrument.surface().rows, spot || null, performance.now());
+    showKept();
+  }
+
+  // Tell the look which cell's note the drone button keeps going, where the
+  // look shows it (chromazene's does not): it stays lit until it is let go.
+  let keptShown = null;
+  function showKept() {
+    if (!look.keep) return;
+    const kept = instrument.kept();
+    if (kept === keptShown) return;
+    if (kept) look.keep(kept.cell, kept.scale, kept.rows);
+    else look.keep(null, null, null, release.hold.fadeSeconds * 1000);
+    keptShown = kept;
   }
 
   function frame() {
@@ -145,8 +158,10 @@ export function startLit(release, createLook) {
     const spot = fromMiddle(touch);
     const nowMs = performance.now();
     if (kind === 'down') {
-      // A touch on an icon of the open hidden UI is not for the instrument.
-      const onIcon = ui.down(touch.id, spot, touches.list().length === 1, nowMs);
+      // A touch on an icon of the open hidden UI is not for the instrument;
+      // a finger on the drone button is not for the hidden UI.
+      const holds = instrument.wouldHold(touch, view.placement);
+      const onIcon = holds ? false : ui.down(touch.id, spot, touches.list().length === 1, nowMs);
       instrument.touch(kind, touch, touches.list(), view.placement, !onIcon);
     } else if (kind === 'move') {
       ui.move(touch.id, spot);

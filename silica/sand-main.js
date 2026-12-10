@@ -148,9 +148,11 @@ export function start(release) {
     if (kind === 'down') {
       // A touch on an icon of the open hidden UI is not for the sand, nor
       // for the instrument.
-      const onIcon = ui.down(touch.id, spot, touches.list().length === 1, nowMs);
+      // A finger on the drone button is for neither, nor for the hidden UI.
+      const holds = instrument.wouldHold(touch, view.placement);
+      const onIcon = holds ? false : ui.down(touch.id, spot, touches.list().length === 1, nowMs);
       instrument.touch(kind, touch, touches.list(), view.placement, !onIcon);
-      if (!onIcon) fingers.down(touch.id, spot, nowMs);
+      if (!onIcon && !holds) fingers.down(touch.id, spot, nowMs);
       tuningFingersPushNoSand();
     } else if (kind === 'move') {
       ui.move(touch.id, spot);

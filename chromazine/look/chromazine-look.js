@@ -35,6 +35,8 @@ export function createChromazineLook(settings, columns) {
     set: () => state.set().name,
     // The cell under the playing thumb; null when no thumb plays.
     press: (cell, scale, rows) => state.glow.press(cell, scale, rows),
+    // The cell whose note the drone button keeps going; null lets it go.
+    keep: (cell, scale, rows, fadeMs) => state.glow.keep(cell, scale, rows, fadeMs),
     sing: state.sing,
     showSet: state.showSet,
     step: state.step,

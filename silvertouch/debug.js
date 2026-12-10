@@ -28,11 +28,16 @@ export function drawDebug(g, view, surface, lines) {
     g.stroke();
   }
 
-  // Readings, top left, below the phone's status bar.
+  g.restore();
+  drawReadings(g, lines);
+}
+
+// Lines of readings, top left, below the phone's status bar.
+export function drawReadings(g, lines) {
+  g.save();
   g.font = '11px ui-monospace, Menlo, monospace';
   g.textBaseline = 'top';
   g.fillStyle = 'rgba(0, 0, 0, 0.7)';
   lines.forEach((line, index) => g.fillText(line, 10, 54 + index * 14));
-
   g.restore();
 }

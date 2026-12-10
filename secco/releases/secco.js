@@ -40,6 +40,23 @@ export default {
   // Nothing overridden: the instrument's own sound settings apply.
   sound: {},
 
+  // The drone button (`hold` in the code): an unseen spot on the background,
+  // to the lower left of the egg. A finger resting there catches the note
+  // that is sounding, or the next one played, and keeps it going, a little
+  // quieter, under whatever is played after. When the finger lifts, the
+  // note fades out. Lengths are measured from the egg. As in lucasite.
+  hold: {
+    kind: 'drone', // 'pedal' instead: every note that is left rings on and fades
+    aboveBaseMm: 13, // the spot begins this far above the egg's base
+    belowBaseMm: 7, // and ends this far below it, just above the icons
+    edgeMm: 4, // a strip at the page's left edge is left free
+    gapMm: 1.5, // it keeps this far from the egg's outline
+    rightMm: 0, // it reaches right as far as the egg's axis
+    level: 0.8, // how loud the kept note stays, as a share of how loud it was
+    fadeSeconds: 1.5, // let go, it is all but gone after this long
+    tails: 6, // for the pedal: how many notes may ring at once
+  },
+
   // The paint (src/paint/field.js). All stand-ins.
   paint: {
     widthMm: 48, // the field the paint is kept in, centred on the egg

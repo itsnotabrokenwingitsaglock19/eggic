@@ -125,6 +125,16 @@ const SHAPES = {
       g.lineTo(fromX + along.x * 0.44 + across.x * 0.09 * t, fromY + along.y * 0.44 + across.y * 0.09 * t);
     }
   },
+  // A door: an upright frame with a knob.
+  door(g) {
+    g.moveTo(-0.2, -0.36);
+    g.lineTo(0.2, -0.36);
+    g.lineTo(0.2, 0.36);
+    g.lineTo(-0.2, 0.36);
+    g.lineTo(-0.2, -0.36);
+    g.moveTo(0.07, 0.03);
+    g.lineTo(0.08, 0.03);
+  },
   // A swap: one arrow to the right above one arrow to the left.
   swap(g) {
     for (const way of [1, -1]) {

@@ -5,7 +5,9 @@
 // Each touch is reported as { id, order, x, y, contactSize, pressure, kind }:
 // x and y in CSS pixels, contactSize the size of the finger's contact in CSS
 // pixels (1 or 0 where the device gives none), order rising with each new
-// touch so the earliest can be told from later ones.
+// touch so the earliest can be told from later ones. A touch that ends
+// without the finger lifting (the system took it over, or the page was
+// left) is reported as 'up' like any other, with `cancelled` set.
 
 export function trackTouches(element, onChange) {
   const active = new Map();
@@ -50,6 +52,7 @@ export function trackTouches(element, onChange) {
     const touch = active.get(event.pointerId);
     if (!touch) return;
     active.delete(touch.id);
+    touch.cancelled = event.type === 'pointercancel';
     onChange('up', touch);
   }
 
@@ -81,7 +84,10 @@ export function trackTouches(element, onChange) {
     clear() {
       const touches = Array.from(active.values());
       active.clear();
-      for (const touch of touches) onChange('up', touch);
+      for (const touch of touches) {
+        touch.cancelled = true;
+        onChange('up', touch);
+      }
     },
   };
 }

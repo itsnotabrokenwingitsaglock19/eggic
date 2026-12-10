@@ -90,7 +90,7 @@ export function createInstrument(release, options = {}) {
   // 'pedal' every note that is left rings on and fades slowly.
   const holdSettings = release.hold || null;
   const holdSpot = holdSettings ? createHoldSpot(holdSettings) : null;
-  let hold = null; // while a finger is on the spot: { id, waiting } (waiting: for a note to catch)
+  let hold = null; // while a finger is on the spot: { id, waiting, kept } (waiting: for a note to catch; kept: what was caught)
   let lastReading = null;
   // Where the thumb last played, for the sound that answers a gesture.
   // Before anything is played: the egg's widest point, left of the axis.
@@ -197,6 +197,7 @@ export function createInstrument(release, options = {}) {
     if (!state || !state.cell) return;
     if (engine.hold(id, holdSettings.level)) {
       hold.waiting = false;
+      hold.kept = { cell: state.cell, scale: tuning.current().scale, rows: surface.rows };
       state.caught = state.cell;
     }
   }
@@ -445,6 +446,9 @@ export function createInstrument(release, options = {}) {
     // that lands now would be: such a touch is for nothing else.
     holds,
     wouldHold: (touched, placement) => !hold && inHoldSpot(touched, placement),
+    // The note the drone keeps going: { cell, scale, rows } as it was caught,
+    // the same object for as long as it is kept; null when none is.
+    kept: () => (hold && hold.kept) || null,
     // Sound may only be started from inside a touch, a click or a key.
     unlock: () => engine.unlock(),
     // No stuck notes: stop every sound. The caller forgets the touches.

@@ -32,6 +32,8 @@ export function createSoundEngine({ basePath, settings, meter }) {
   const buffers = new Map(); // note file address -> decoded sound
   const loading = new Map(); // note file address -> promise
   const voices = new Map(); // touch id -> the sound of that touch
+  const held = []; // sounds held on after their touch let them go
+  const tails = []; // sounds left to fade slowly: { voice, until }
   let song = null; // the notes being sung by sing(), if any
 
   function ensureContext() {
@@ -224,10 +226,13 @@ export function createSoundEngine({ basePath, settings, meter }) {
     return voice;
   }
 
-  function release(voice) {
+  // Let a sound fade out and end. `seconds` is how fast: the fade is all
+  // but over after about three times as long. A sound that is already
+  // fading can be made to fade faster.
+  function release(voice, seconds = settings.releaseSeconds) {
     const now = context.currentTime;
-    const end = now + settings.releaseSeconds * 8;
-    voice.fade.gain.setTargetAtTime(0, now, settings.releaseSeconds);
+    const end = now + seconds * 8;
+    voice.fade.gain.setTargetAtTime(0, now, seconds);
     voice.vibrato.onended = () => {
       try {
         voice.fade.disconnect();
@@ -361,11 +366,58 @@ export function createSoundEngine({ basePath, settings, meter }) {
     return true;
   }
 
+  // ---- sounds that go on without their touch ---------------------------------
+
+  // A held sound is a touch's sound that has been taken from its touch and
+  // goes on as it is, a little quieter, until it is let go. The touch can
+  // then start a new sound of its own. Answers whether there was a sound
+  // to hold. `level`: how loud it stays, as a share of how loud it was.
+  function hold(id, level) {
+    const voice = voices.get(id);
+    if (!voice) return false;
+    voices.delete(id);
+    const now = context.currentTime;
+    voice.press.gain.setTargetAtTime((voice.aims.press === undefined ? voice.press.gain.value : voice.aims.press) * level, now, 0.12);
+    held.push(voice);
+    return true;
+  }
+
+  // Leave a sound to fade out slowly, all but gone after `seconds`. It is
+  // kept among the tails until it has ended, so that it can still be
+  // silenced at once (stopAll).
+  function leave(voice, seconds) {
+    const now = context.currentTime;
+    release(voice, seconds / 3);
+    while (tails.length > 0 && tails[0].until <= now) tails.shift();
+    tails.push({ voice, until: now + (seconds / 3) * 8 });
+  }
+
+  // Let every held sound go: it fades out, all but gone after `seconds`.
+  function letGo(seconds) {
+    for (const voice of held.splice(0)) leave(voice, seconds);
+  }
+
+  // A tail is a touch's sound that is taken from its touch and left to fade
+  // out slowly, all but gone after `seconds`, while the touch plays on.
+  // No more than `most` tails ring at once: the oldest is hurried away.
+  function tail(id, seconds, most) {
+    const voice = voices.get(id);
+    if (!voice) return false;
+    voices.delete(id);
+    leave(voice, seconds);
+    while (tails.length > most) release(tails.shift().voice);
+    return true;
+  }
+
   // Silence everything: used when the page is hidden or loses the touches,
   // so no note can be left sounding.
   function stopAll() {
     for (const id of Array.from(voices.keys())) setTouch(id, null);
-    if (context) stopSong();
+    if (context) {
+      for (const voice of held.splice(0)) release(voice);
+      for (const { voice } of tails.splice(0)) release(voice);
+      stopSong();
+    }
   }
 
   // The loudness of what is playing, 0 for silence. Only with `meter`.
@@ -394,10 +446,12 @@ export function createSoundEngine({ basePath, settings, meter }) {
       harmony: Array.from(voices.values())
         .map((voice) => voice.layers.second.address)
         .filter((address) => address !== null),
+      held: held.map((voice) => voice.layers.main.address),
+      tails: context ? tails.filter((one) => one.until > context.currentTime).length : 0,
       singing: song !== null,
       error: lastError,
     };
   }
 
-  return { unlock, load, setTouch, sing, stopAll, level, status };
+  return { unlock, load, setTouch, hold, letGo, tail, sing, stopAll, level, status };
 }

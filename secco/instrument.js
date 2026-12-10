@@ -7,6 +7,7 @@
 // it the touches and the egg's place on the screen, and takes from it what
 // the picture needs: where the playing thumb is, and when the tuning has
 // changed.
+import { createHoldSpot } from './input/hold-spot.js';
 import { EGG_HALF_WIDTH_MM, EGG_WIDEST_HEIGHT_MM } from './surface/egg-outline.js';
 import { clientToEgg } from './surface/screen.js';
 import { createStripesSurface } from './surface/stripes.js';
@@ -82,6 +83,14 @@ export function createInstrument(release, options = {}) {
   }
 
   const playing = new Map(); // touch id -> how that touch is being played
+  // The hold, where the release has one (`release.hold`): a finger resting
+  // on the hold spot keeps a note going. As a 'drone' it catches the note
+  // that is sounding, or the next one played, and holds it under whatever
+  // is played after, until the finger lifts and the note fades. As a
+  // 'pedal' every note that is left rings on and fades slowly.
+  const holdSettings = release.hold || null;
+  const holdSpot = holdSettings ? createHoldSpot(holdSettings) : null;
+  let hold = null; // while a finger is on the spot: { id, waiting, kept } (waiting: for a note to catch; kept: what was caught)
   let lastReading = null;
   // Where the thumb last played, for the sound that answers a gesture.
   // Before anything is played: the egg's widest point, left of the axis.
@@ -121,6 +130,7 @@ export function createInstrument(release, options = {}) {
       if (!player || id !== player.id) {
         engine.setTouch(id, null);
         state.cell = null;
+        state.caught = null;
         state.rest.reset();
       }
     }
@@ -134,7 +144,12 @@ export function createInstrument(release, options = {}) {
       if (cell) {
         const moved =
           !state.cell || cell.row !== state.cell.row || cell.column !== state.cell.column;
-        if (moved) state.rest.reset(); // a new note: no vibrato yet
+        if (moved) {
+          state.rest.reset(); // a new note: no vibrato yet
+          state.caught = null;
+          // With the pedal down, the note that is left rings on.
+          if (hold && holdSettings.kind === 'pedal') engine.tail(player.id, holdSettings.fadeSeconds, holdSettings.tails);
+        }
         state.cell = cell;
         state.rest.update(spot.xMm, spot.heightMm, now);
         const played = cellNotes(notes, current.register, cell, across);
@@ -149,17 +164,54 @@ export function createInstrument(release, options = {}) {
           tone: where.tone,
           vibratoCents: state.rest.cents(now),
         };
-        engine.setTouch(player.id, wanted);
+        // A thumb still on the cell whose note was caught adds no second
+        // sound of the same note: the held note is its sound.
+        if (!state.caught) engine.setTouch(player.id, wanted);
         lastSpot = spot;
         lastReading = { touch: player, wanted, cell };
+        if (hold && hold.waiting && !state.caught) catchNote(player.id);
       } else {
         // The thumb is off the egg: silence until it comes back.
-        engine.setTouch(player.id, null);
+        quiet(player.id);
         state.cell = null;
+        state.caught = null;
         state.rest.reset();
       }
     }
     return thumb;
+  }
+
+  // ---- the hold ---------------------------------------------------------
+
+  // A touch's note ends: at once, or, with the pedal down, as a slow tail.
+  function quiet(id) {
+    if (hold && holdSettings.kind === 'pedal') engine.tail(id, holdSettings.fadeSeconds, holdSettings.tails);
+    else engine.setTouch(id, null);
+  }
+
+  // The drone catches the note a touch is sounding: the note goes on by
+  // itself, and that touch is silent until it moves to another cell.
+  function catchNote(id) {
+    if (holdSettings.kind !== 'drone') return;
+    const state = playing.get(id);
+    if (!state || !state.cell) return;
+    if (engine.hold(id, holdSettings.level)) {
+      hold.waiting = false;
+      hold.kept = { cell: state.cell, scale: tuning.current().scale, rows: surface.rows };
+      state.caught = state.cell;
+    }
+  }
+
+  function holdDown(id, list) {
+    hold = { id, waiting: holdSettings.kind === 'drone' };
+    const player = playingTouch(list);
+    if (player) catchNote(player.id);
+  }
+
+  function holdUp() {
+    hold = null;
+    if (holdSettings.kind === 'drone') engine.letGo(holdSettings.fadeSeconds);
+    for (const state of playing.values()) state.caught = null;
   }
 
   // ---- tuning -----------------------------------------------------------
@@ -168,7 +220,7 @@ export function createInstrument(release, options = {}) {
   // tuning gesture neither of them plays, then or later: the note that was
   // sounding fades out.
   function updateTuning(list, placement) {
-    const told = list.map((touch) => {
+    const told = list.filter((touch) => !holds(touch.id)).map((touch) => {
       const spot = clientToEgg(placement, touch.x, touch.y);
       const state = playing.get(touch.id);
       return {
@@ -224,7 +276,10 @@ export function createInstrument(release, options = {}) {
     notes = scaleNotes(current.scale);
     if (notes.length !== surface.rows) {
       surface = makeSurface(release.surface, notes.length);
-      for (const state of playing.values()) state.cell = null;
+      for (const state of playing.values()) {
+        state.cell = null;
+        state.caught = null;
+      }
     }
     onTuning(current);
     // The new tuning's files may still be on their way; answer when they
@@ -236,6 +291,19 @@ export function createInstrument(release, options = {}) {
       .catch(() => {});
   });
 
+  // Whether a touch is the finger on the hold spot.
+  function holds(id) {
+    const state = playing.get(id);
+    return !!state && !!state.holds;
+  }
+
+  // Whether a touch is on the hold spot, where the release has one.
+  function inHoldSpot(touched, placement) {
+    if (!holdSpot || !placement) return false;
+    const spot = clientToEgg(placement, touched.x, touched.y);
+    return holdSpot.has(spot.xMm, spot.heightMm, -placement.centreX / placement.pxPerMm);
+  }
+
   // A touch has landed ('down'), moved ('move') or ended ('up'). `list` is
   // every touch now on the screen, this one included unless it has ended.
   // `counts` is false for a landing touch that is not for the instrument
@@ -245,17 +313,24 @@ export function createInstrument(release, options = {}) {
     if (kind !== 'move') engine.unlock();
     if (kind === 'down' && counts) {
       const spot = clientToEgg(placement, touched.x, touched.y);
-      const takesPart = begins === 'anywhere' || surface.locate(spot.xMm, spot.heightMm).inside;
+      // A touch that lands on the hold spot holds, and does nothing else:
+      // it never plays or tunes. One finger holds at a time.
+      const onSpot = !hold && inHoldSpot(touched, placement);
+      const takesPart = !onSpot && (begins === 'anywhere' || surface.locate(spot.xMm, spot.heightMm).inside);
       playing.set(touched.id, {
+        holds: onSpot,
         takesPart,
         plays: takesPart && !playingTouch(list),
         tunes: false, // set once the touch takes part in a tuning gesture
         cell: null,
+        caught: null, // the cell whose note the drone caught from this touch
         rest: createRestDetector(sound.vibrato),
       });
+      if (onSpot) holdDown(touched.id, list);
     }
     if (kind === 'up') {
-      engine.setTouch(touched.id, null);
+      if (hold && hold.id === touched.id) holdUp();
+      else quiet(touched.id);
       playing.delete(touched.id);
     }
     updateTuning(list, placement);
@@ -345,6 +420,9 @@ export function createInstrument(release, options = {}) {
         `contact ${thumb.width.toFixed(1)} x ${thumb.height.toFixed(1)}  pressure ${thumb.pressure.toFixed(2)}  ${thumb.kind}`,
       );
     }
+    if (holdSettings) {
+      lines.push(`hold ${hold ? (hold.waiting ? 'waiting for a note' : holdSettings.kind === 'drone' ? 'holding a note' : 'pedal down') : '-'}  held ${(status.held || []).length}  tails ${status.tails || 0}`);
+    }
     const range = press.range();
     if (range) lines.push(`contact range ${range.smallest.toFixed(1)} to ${range.largest.toFixed(1)}`);
     if (status.error) lines.push(`error ${status.error}`);
@@ -364,10 +442,21 @@ export function createInstrument(release, options = {}) {
       const state = playing.get(id);
       return !!state && state.tunes;
     },
+    // Whether a touch is the finger on the hold spot, and whether a touch
+    // that lands now would be: such a touch is for nothing else.
+    holds,
+    wouldHold: (touched, placement) => !hold && inHoldSpot(touched, placement),
+    // The note the drone keeps going: { cell, scale, rows } as it was caught,
+    // the same object for as long as it is kept; null when none is.
+    kept: () => (hold && hold.kept) || null,
     // Sound may only be started from inside a touch, a click or a key.
     unlock: () => engine.unlock(),
     // No stuck notes: stop every sound. The caller forgets the touches.
-    silence: () => engine.stopAll(),
+    silence() {
+      hold = null;
+      for (const state of playing.values()) state.caught = null;
+      engine.stopAll();
+    },
     start,
     readings,
     lastReading: () => lastReading,

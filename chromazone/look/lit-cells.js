@@ -26,13 +26,17 @@ export function cellRectMm(rows, columns, cell) {
 // ---- colour ---------------------------------------------------------------
 
 // A colour set's layout for a scale is a list of rows, the row at the
-// egg's point first, each a string with one digit per column: the place of
-// that cell's colour in the set's `colours`.
+// egg's point first. A row is written in one of two ways. As a string with
+// one character per column, each the place of that cell's colour in the
+// set's `colours`: 0 to 9, then a for the eleventh, b for the twelfth and
+// so on. Or as a list with one colour per column, written out.
 export function cellHex(set, scale, cell) {
   const layout = set.layouts[scale];
   if (!layout) throw new Error(`colour set "${set.name}" has no layout for scale: ${scale}`);
   const line = layout[layout.length - 1 - cell.row];
-  const colour = line === undefined ? undefined : set.colours[Number(line[cell.column])];
+  let colour;
+  if (typeof line === 'string') colour = set.colours[parseInt(line[cell.column], 36)];
+  else if (Array.isArray(line)) colour = line[cell.column];
   if (!colour) throw new Error(`colour set "${set.name}", ${scale}: no colour for row ${cell.row} column ${cell.column}`);
   return colour;
 }
@@ -66,13 +70,15 @@ export function cellRgb(look, set, scale, cell, tint) {
 // ---- which cells are lit ----------------------------------------------------
 
 // Keeps how strongly each cell is lit, from 0 to 1. A cell is lit while the
-// thumb presses it or while it is held (the answering sound of a tuning
-// gesture, the showing of a new colour set); it comes on over fadeInMs and
+// thumb presses it, while the drone button keeps its note going, or while
+// it is held (the answering sound of a tuning gesture, the showing of a new
+// colour set); it comes on over fadeInMs and
 // goes off over fadeOutMs once nothing lights it any more, so a slide
 // leaves a trail.
 export function createGlow({ fadeInMs, fadeOutMs }) {
   const lit = new Map(); // key -> { scale, rows, row, column, level }
   let pressed = null; // the key of the cell under the thumb
+  let kept = null; // the key of the cell whose note the drone button keeps going
   let holds = []; // { key, fromMs, toMs }
   let lastMs = null;
 
@@ -89,6 +95,17 @@ export function createGlow({ fadeInMs, fadeOutMs }) {
     // number of rows; null when no thumb plays.
     press(cell, scale, rows) {
       pressed = cell ? know(scale, rows, cell) : null;
+    },
+
+    // The cell whose note the drone button keeps going stays lit; with null
+    // it is let go, and goes off over `fadeMs` (its note fades slowly too).
+    keep(cell, scale, rows, fadeMs) {
+      if (cell) {
+        kept = know(scale, rows, cell);
+      } else if (kept !== null) {
+        if (lit.has(kept) && fadeMs) lit.get(kept).fadeOutMs = fadeMs;
+        kept = null;
+      }
     },
 
     // Light a cell from one moment to another.
@@ -112,27 +129,30 @@ export function createGlow({ fadeInMs, fadeOutMs }) {
       }
       moments.sort((a, b) => a - b);
       moments.push(nowMs);
-      let changing = false;
       for (const until of moments) {
         const elapsed = until - at;
         const held = new Set(
           holds.filter((hold) => hold.fromMs <= at && hold.toMs >= until && elapsed > 0).map((hold) => hold.key),
         );
-        changing = false;
         for (const [key, cell] of lit) {
-          const goal = key === pressed || held.has(key) ? 1 : 0;
+          const goal = key === pressed || key === kept || held.has(key) ? 1 : 0;
+          if (goal === 1) delete cell.fadeOutMs; // lit again: its slow fade is forgotten
           if (cell.level < goal) cell.level = Math.min(1, cell.level + elapsed / fadeInMs);
-          else if (cell.level > goal) cell.level = Math.max(0, cell.level - elapsed / fadeOutMs);
-          if (cell.level !== goal) changing = true;
+          else if (cell.level > goal) cell.level = Math.max(0, cell.level - elapsed / (cell.fadeOutMs || fadeOutMs));
         }
         at = until;
       }
       holds = holds.filter((hold) => hold.toMs > nowMs);
       // A cell that has gone dark, with nothing more to light it, is forgotten.
       for (const [key, cell] of lit) {
-        if (cell.level === 0 && key !== pressed && !holds.some((hold) => hold.key === key)) lit.delete(key);
+        if (cell.level === 0 && key !== pressed && key !== kept && !holds.some((hold) => hold.key === key)) lit.delete(key);
       }
-      const busy = changing || holds.length > 0;
+      // Still to do: holds that have not ended, a pressed cell not yet fully
+      // on, and any other cell that still shows and so has to fade.
+      let busy = holds.length > 0;
+      for (const [key, cell] of lit) {
+        if (key === pressed || key === kept ? cell.level < 1 : cell.level > 0) busy = true;
+      }
       lastMs = busy ? nowMs : null; // settled: the next change starts afresh
       return busy;
     },

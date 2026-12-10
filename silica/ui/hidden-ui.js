@@ -49,7 +49,7 @@ export function createHiddenUi(settings, eggBaseYMm, isOnEgg) {
     icons: () => icons,
 
     // A finger lands. `alone`: no other finger is on the screen. Returns
-    // true if the touch is on an icon, and so is not for the sand.
+    // true if the touch is on an icon, and so is not for what lies under it.
     down(id, spot, alone, nowMs) {
       if (isOpen()) {
         lastTouchMs = nowMs;
@@ -123,6 +123,28 @@ const SHAPES = {
       const fromY = head.y + across.y * 0.17 * t;
       g.moveTo(fromX, fromY);
       g.lineTo(fromX + along.x * 0.44 + across.x * 0.09 * t, fromY + along.y * 0.44 + across.y * 0.09 * t);
+    }
+  },
+  // A door: an upright frame with a knob.
+  door(g) {
+    g.moveTo(-0.2, -0.36);
+    g.lineTo(0.2, -0.36);
+    g.lineTo(0.2, 0.36);
+    g.lineTo(-0.2, 0.36);
+    g.lineTo(-0.2, -0.36);
+    g.moveTo(0.07, 0.03);
+    g.lineTo(0.08, 0.03);
+  },
+  // A swap: one arrow to the right above one arrow to the left.
+  swap(g) {
+    for (const way of [1, -1]) {
+      const y = -0.15 * way;
+      const tip = 0.32 * way;
+      g.moveTo(-tip, y);
+      g.lineTo(tip, y);
+      g.moveTo(tip - 0.13 * way, y - 0.12);
+      g.lineTo(tip, y);
+      g.lineTo(tip - 0.13 * way, y + 0.12);
     }
   },
 };
