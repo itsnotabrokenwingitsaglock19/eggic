@@ -1,9 +1,10 @@
 // Settings of the release named eighteen: sand on the egg that gathers into
 // figures of E8, a shape in eight dimensions (src/eighteen/e8.js). Each
-// spot of the egg has its own figure. A held note gathers the figure,
-// tightens it and makes the sand tremble. Nothing here is shown to a user
-// except `title`. Values marked "stand-in" are starting points to be set by
-// eye and ear on the phone.
+// spot of the egg has its own figure. The sand has two sizes, coarse grains
+// and fine dust. A held note gathers the figure, tightens it, makes the
+// sand tremble, and in a long hold lets dust creep from heap to heap.
+// Nothing here is shown to a user except `title`. Values marked "stand-in"
+// are starting points to be set by eye and ear on the phone.
 
 const GOLDEN = (1 + Math.sqrt(5)) / 2;
 
@@ -74,8 +75,17 @@ export default {
     octaveDeg: 150, // an octave up the egg tilts the ten-fold shape half of this: short of a full return, so the top row differs from the bottom one
     columnDeg: 13, // each column tilts the six-fold shape this much further
     // A heap's radius: smallestMm for the farthest point, growMm more for
-    // the nearest; and how much sand lies on each square millimetre of it.
+    // the nearest; and how many coarse grains lie on each square millimetre
+    // of it.
     heap: { smallestMm: 0.13, growMm: 0.95, power: 1.6, grainsPerMm2: 32 },
+    // The skirt of fine dust round a heap.
+    skirt: {
+      reach: 0.9, // it reaches this many heap radii beyond the heap's edge,
+      power: 1.6, //   thinning outward: the higher, the more of it lies close to the heap
+      dustPerMm2: 13, // grains of dust on each square millimetre of that ground
+      fromHeapMm: 0.3, // heaps smaller than this have no skirt;
+      softHeapMm: 0.15, //   those this much larger have it in full
+    },
     // A touch sees only the nearest points; holding the note sees deeper,
     // down to the farthest after `seconds`.
     gather: { fromNear: 0.72, softNear: 0.12, seconds: 2.6 },
@@ -91,32 +101,125 @@ export default {
       clearMm: 0.95, //   this far from their edge;
       softClearMm: 0.3, //   an echo this much further off is there in full
       outermost: 0.985, // no echo lies beyond this share of the way to the egg's outline
+      dustPerMm2: 115, // the echoes are made of dust: this many grains on each square millimetre
       startSeconds: 0.5, // while a note is held the echoes arrive one step at a time:
       everySeconds: 0.35, //   step k after startSeconds + k * everySeconds,
       fadeSeconds: 0.3, //   over this long
     },
+    // The links: E8's own, from each point to its 12 nearest neighbours in
+    // its shape. In a long hold the dust creeps along them from both ends.
+    links: {
+      longestMm: 6, // only between heaps no further apart than this,
+      shortestFreeMm: 0.5, //   with at least this much open ground between their skirts,
+      fromHeapMm: 0.35, //   and both at least this large;
+      softHeapMm: 0.1, //   those this much larger have their links in full
+      startSeconds: 3, // a link starts to grow when the note has been held this long,
+      laterPerMm: 0.25, //   a longer link this much later for each millimetre of its length,
+      growSeconds: 2.4, //   and is complete after this long
+      widthMm: 0.09, // the dust lies this far to either side of the line
+      dustPerMm: 7.5, // grains of dust on each millimetre of it
+    },
   },
 
-  // The sand (src/eighteen/sand.js).
+  // The sand (src/eighteen/sand.js). Two sizes: the coarse grains make the
+  // heaps; the fine dust makes the skirts, the echoes and the links.
   sand: {
-    grains: 7600, // the first thing to lower if a phone draws too slowly
+    grains: 7600, // the coarse grains
+    dust: 20000, // the grains of fine dust: the first thing to lower if a phone draws too slowly
     seed: 12345, // the sand lies the same at every start
     shades: 4,
-    mostInHeaps: 0.995, // the share of the sand the heaps may hold between them
-    slowestPerSecond: 5, // how quickly a grain goes to its place: between these two
-    quickestPerSecond: 12,
-    letGoPerSecond: 20.8, // how quickly a heap with too much sand lets grains go
-    takenPerSecond: 12600, // how many loose grains the heaps take in a second, between them,
-    takenPerHeapPerSecond: 180, //   and one heap at most
-    stride: 77, // the heaps are served in this order; it shares no factor with their number
+    mostInPlaces: 0.995, // the share of each size the figure's places may hold between them
+    letGoPerSecond: 20.8, // how quickly a place with too much sand lets grains go
+    restSeconds: [1.5, 3.5], // a grain that is let go rests where it lies between these two, unless it is taken; then it is swept away
+    // How many loose grains the places take in a second, between them
+    // (perSecond) and one place at most (eachPerSecond). The places are
+    // served in the order `stride`, which shares no factor with their number.
+    taken: {
+      grains: { perSecond: 12600, eachPerSecond: 180, stride: 77 },
+      dust: { perSecond: 36000, eachPerSecond: 260, stride: 143 },
+    },
     netMm: 1.5, // the squares of the net the loose grains are sorted into
-    looseWanderMm: 0.05, // how far a loose grain may wander in a thirtieth of a second while a note sounds
-    stillMm: 0.004, // a grain nearer than this to its place has arrived
+    // A grain that has a place hops to it: each hop about lengthMm long,
+    // taking `seconds`, then a wait between the two waitSeconds; `wander`
+    // is how far a hop may point away from its goal, in radians.
+    hop: {
+      grains: { lengthMm: 0.95, seconds: 0.07, waitSeconds: [0.02, 0.09], wander: 0.4 },
+      dust: { lengthMm: 0.6, seconds: 0.06, waitSeconds: [0.03, 0.16], wander: 0.6 },
+      wanderFromMm: 2.5, // nearer to its goal than this, a hop points straighter
+      longerPerMm: 0.25, // a grain with far to go hops further: this much more for each millimetre still to go,
+      longest: 4, //   up to this many times as far, and takes the square root of that as many times as long
+      nearMm: 0.25, // nearer than this, the grain is in its place
+      firstWaitSeconds: 0.12, // a grain that has just been taken waits up to this long before its first hop
+    },
+    settlePerSecond: 16, // how quickly a grain in its place settles on its own spot
+    stillMm: 0.004, // nearer than this to its spot, it has arrived
+    // Loose sand dances while a note sounds: little at the heaps (calmMm),
+    // more where the ground is lively, further than liveWithinMm from any
+    // heap (grainsMm and dustMm more).
+    dance: {
+      calmMm: 0.12,
+      grainsMm: 0.45,
+      dustMm: 0.7,
+      liveWithinMm: 3,
+      netMm: 1, // the squares of the net the ground's liveliness is kept in,
+      everyFrames: 2, //   worked out anew every so many frames
+      seconds: 0.06, // a hop of the dance takes this long,
+      waitSeconds: [0.03, 0.14], //   and the wait before the next is between these two
+      atTouch: 0.6, // at the touch the dance is this much of what it is when fully held
+    },
+    // The rim: sand lying along the egg's outline. Some of the dust is
+    // kept for it and goes there as soon as the note reaches it. In a long
+    // hold, the loose sand that no place has taken is swept there as well.
+    rim: {
+      keptDust: 2500, // the grains of dust kept for the rim: those that start nearest to it
+      nearestMm: 0.12, // the rim lies from this far inside the outline
+      widthMm: 1.6, //   to this much further in,
+      power: 1.8, //   most of it close to the outline
+      sweepMm: 0.8, // how far a hop takes a grain outward on lively ground,
+      calmShare: 0.4, //   and this much of that at a heap
+      sweepFromSeconds: 2.5, // other loose sand is swept only when the note has been held this long,
+      sweepOverSeconds: 3, //   in full this much later
+      arrivedMm: 0.05, // nearer than this to its spot in the rim, a grain has arrived
+    },
+    // A grain in its place trembles: in the middle of a heap stillShare of
+    // the full trembling, at its rim all of it; dust trembles dustMore
+    // times as much. A press harder than hardFrom throws grains out of the
+    // rims of the heaps: each grain of a rim throwPerSecond times a second
+    // (the lightest such press, the hardest), throwMm and throwRadii heap
+    // radii far, and it hops back.
+    pile: {
+      stillShare: 0.25,
+      dustMore: 1.25,
+      hardFrom: 0.4,
+      throwPerSecond: [0.3, 2.6],
+      throwAtTouch: 0.3, // at the touch, this much of the throwing when fully held
+      throwMm: 0.15,
+      throwRadii: [0.35, 1.5],
+      throwSpread: 0.6, // how far to either side of straight out, in radians
+      throwSeconds: 0.07, // a throw takes this long,
+      throwSecondsPerMm: 0.04, //   and this much longer for each millimetre
+      backWaitSeconds: [0.05, 0.17], // it lies between these two before it hops back
+    },
+    // The note spreads over the egg from the finger: sand it has not
+    // reached lies still, and places it has not reached take no sand.
+    spread: {
+      mmPerSecond: 45,
+      softMm: 3, // a place this far behind the front wants all its sand
+      wholeEggMm: 80, // when it has come this far it has passed the whole egg
+    },
+    // The trembling passes outward from the finger in rings.
+    rings: {
+      everyMm: 16, // from one ring to the next
+      seconds: 1.8, // a ring passes a spot this often
+      least: 0.3, // between two rings the sand trembles this much of the usual,
+      most: 1.7, //   in a ring this much
+    },
+    landSeconds: 0.3, // when the note ends, hops and trembling die away over this long
     // While a note is held:
     held: {
       seconds: 3, // the changes below are complete after this long
       tighten: 0.18, // the heaps draw in by this share of their width,
-      more: 0.3, //   and want this much more sand, so that the loose sand is taken up
+      more: 0.3, //   and want this much more sand, so that the loose grains are taken up
       shakeMm: [0.03, 0.1], // the trembling, at the touch and when fully held,
       press: [0.4, 2], //   times this for the lightest and the hardest press
       pulse: 0.16, // with the vibrato at its fullest, the heaps breathe in and out by this share
@@ -152,31 +255,39 @@ export default {
   look: {
     kind: 'eighteen',
     background: '#F6F4EE', // the page, the same under every ground. Stand-in
-    grainMm: 0.144, // a grain's radius
+    grainMm: 0.144, // a coarse grain's radius
+    dustMm: 0.075, // a grain of dust's radius
     sheetRoomMm: 1, // the sheet the grains are drawn on reaches this far beyond the egg
     rememberGround: true, // the ground is kept on the phone between visits
     tintSeconds: 0.35, // how quickly the egg takes a new note's tint
     firstTint: 'c', // the tint before any note has been played
     // The grounds, in the order the swap steps through them; the first is
-    // the one a new phone starts in. All colours are stand-ins.
+    // the one a new phone starts in. `sand` is the colours of the coarse
+    // grains, `dust` those of the fine dust: a little nearer to the ground's
+    // own colour, so that the heaps lead. All colours are stand-ins.
     grounds: [
-      // Sand only: the egg has no colour of its own and is seen by its sand;
-      // a rim of fine dust keeps its edge.
-      { name: 'sand only', egg: null, rim: true, sand: ['#22201D', '#2E2B28', '#3A3733', '#46423E'] },
+      // Sand only: the egg has no colour of its own and is seen by its sand.
+      {
+        name: 'sand only',
+        egg: null,
+        sand: ['#22201D', '#2E2B28', '#3A3733', '#46423E'],
+        dust: ['#4C4843', '#56524C', '#605C55', '#6A655E'],
+      },
       // Gold dust on black, as in Japanese lacquer work.
-      { name: 'gold dust on black', egg: '#100F0E', rim: false, sand: ['#E6BF55', '#D4A63A', '#F1D47C', '#C0902C'] },
+      {
+        name: 'gold dust on black',
+        egg: '#100F0E',
+        sand: ['#E6BF55', '#D4A63A', '#F1D47C', '#C0902C'],
+        dust: ['#B5933D', '#A5802B', '#BFA255', '#967023'],
+      },
       // The egg takes a pale tint from the note of the row, and keeps it
       // after the finger lifts.
       {
         name: 'tint',
-        rim: false,
         sand: ['#22201D', '#2E2B28', '#3A3733', '#46423E'],
+        dust: ['#4C4843', '#56524C', '#605C55', '#6A655E'],
         tints: { c: '#F3EAD8', d: '#F3E2D6', e: '#E6ECD8', f: '#DCEBE2', g: '#DBE9EA', a: '#E3E0EF', b: '#ECDFEC', c2: '#F1DFE4' },
       },
     ],
-    // The rim of fine dust of the 'sand only' ground: grains scattered from
-    // nearestMm to nearestMm + widthMm inside the outline, most of them close
-    // to it; each drawn `fine` times the size of a grain of sand.
-    rim: { grains: 1500, seed: 5, shades: 4, nearestMm: 0.12, widthMm: 1.1, power: 1.6, fine: 0.62 },
   },
 };

@@ -1,12 +1,12 @@
 // Starts eighteen: makes the sand and the figure of E8 it gathers into,
 // draws them, lets a finger on the egg play the notes (src/instrument.js)
-// and gather the sand into the figure of the spot it is on, lets two
-// fingers tune the sound, and runs the hidden UI with the swap, which
-// steps to the next ground, and the broom, which spreads the sand loose
-// again. This release is put together differently from the ones that start
-// in main.js, so it has its own starting file.
+// and gather the sand, from where the finger is, into the figure of the
+// spot it is on, lets two fingers tune the sound, and runs the hidden UI
+// with the swap, which steps to the next ground, and the broom, which
+// spreads the sand loose again. This release is put together differently
+// from the ones that start in main.js, so it has its own starting file.
 import { EGG_HEIGHT_MM, EGG_HALF_WIDTH_MM, isInsideEgg, outlinePoints } from './surface/egg-outline.js';
-import { LIFE_SIZE_CSS_PX_PER_MM, placeEgg } from './surface/screen.js';
+import { LIFE_SIZE_CSS_PX_PER_MM, clientToEgg, placeEgg } from './surface/screen.js';
 import { trackTouches } from './input/touches.js';
 import { createInstrument } from './instrument.js';
 import { scaleNotes } from './engine/scales.js';
@@ -37,10 +37,10 @@ export function start(release) {
   const outline = outlinePoints();
   const figure = createFigure(release.figure, createE8(), outline);
   const egg = { heightMm: EGG_HEIGHT_MM, halfWidthMm: EGG_HALF_WIDTH_MM, isInside: isInsideEgg };
-  const sand = createSand(release.sand, figure.places, egg);
+  const sand = createSand(release.sand, figure, egg, release.figure);
   const sound = soundSettings(release.sound);
   const play = createPlay(release, figure, sand, sound.vibrato.rateHz);
-  const look = createEighteenLook(release.look, sand, outline, egg, release.figure.centreHeightMm);
+  const look = createEighteenLook(release.look, sand, outline, egg);
   // The hidden UI is found by a long press outside the egg's outline.
   const ui = createHiddenUi(release.hiddenUi, EGG_HEIGHT_MM / 2, (spot) =>
     isInsideEgg(spot.x, EGG_HEIGHT_MM / 2 - spot.y),
@@ -105,12 +105,16 @@ export function start(release) {
     const reading = instrument.lastReading();
     if (reading) {
       const { quiet, loud } = sound.press;
+      const spot = clientToEgg(view.placement, reading.touch.x, reading.touch.y);
       return {
         // The row's note by its name in the scale: the sound's own note may
         // be in another register.
         note: scaleNotes(instrument.tuning.current().scale)[reading.cell.row],
         column: reading.cell.column,
         played: true,
+        // Where the finger is: the note spreads over the sand from there.
+        x: spot.xMm,
+        height: spot.heightMm,
         press: (reading.wanted.gain - quiet) / (loud - quiet),
         vibrato: sound.vibrato.cents > 0 ? reading.wanted.vibratoCents / sound.vibrato.cents : 0,
       };
@@ -140,7 +144,7 @@ export function start(release) {
     drawHiddenUi(g, view.placement, ui, release.hiddenUi, nowMs);
     if (debug) drawReadings(g, readings());
     frameMs = performance.now() - began;
-    // Keep drawing while the sand moves or trembles, while the egg changes
+    // Keep drawing while the sand moves, trembles or lands, while the egg changes
     // colour, while a finger is down (a long press is told by time alone)
     // and while the hidden UI is showing.
     if (sandBusy || tintBusy || uiBusy || count > 0) requestFrame();
@@ -209,7 +213,7 @@ export function start(release) {
       `view ${view.width} x ${view.height}  ${view.placement.pxPerMm.toFixed(3)} px/mm`,
       `touches ${touches.list().length}  frame ${frameMs.toFixed(1)} ms`,
       `hidden UI ${ui.isOpen() ? 'open' : 'closed'}  ground ${look.ground()}${sand.isResetting() ? '  resetting' : ''}`,
-      `sand ${sand.count} grains, ${sand.looseCount()} loose  held ${play.heldSeconds().toFixed(1)} s`,
+      `sand ${sand.coarse} grains and ${sand.count - sand.coarse} of dust, ${sand.looseCount()} loose  held ${play.heldSeconds().toFixed(1)} s`,
       `tilts ${degrees(tilts.ten)} and ${degrees(tilts.six)} degrees  heaps ${play.size().toFixed(2)} wide`,
     ].concat(instrument.readings());
   }

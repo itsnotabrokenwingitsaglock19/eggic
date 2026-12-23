@@ -2,44 +2,21 @@
 // release has several grounds, and the swap in the hidden UI steps through
 // them (src/eighteen-main.js).
 //
-// The grains are small round dots. There are thousands of them, so they are
-// not drawn one by one with the browser's own drawing, which is slow for so
-// many: createGrainPainter sets their pixels itself, into a sheet the size
-// of the egg, and needs no browser; createEighteenLook puts the page, the
-// egg and that sheet on the screen.
+// The grains are small round dots in two sizes: the coarse grains and the
+// fine dust. There are tens of thousands of them, so they are not drawn one
+// by one with the browser's own drawing, which is slow for so many:
+// createGrainPainter sets their pixels itself, into a sheet the size of the
+// egg, and needs no browser; createEighteenLook puts the page, the egg and
+// that sheet on the screen.
 //
 // A ground is one of the release's `look.grounds`:
 //   egg     the colour the egg is filled with; null for no fill, when the
 //           egg is seen only by its sand
 //   tints   instead of `egg`: a colour for each note; the egg takes the
 //           colour of the note that is played, and keeps it
-//   sand    the colours of the grains, one for each shade
-//   rim     true where a rim of fine dust keeps the egg's edge
-import { seededRandom } from '../eighteen/sand.js';
+//   sand    the colours of the coarse grains, one for each shade
+//   dust    the colours of the fine dust, one for each shade
 import { hexToRgb } from './colour.js';
-
-// The dust of the rim: grains scattered just inside the egg's outline, more
-// of them close to it. They never move. `outline`: the egg's outline points.
-export function rimDust(settings, outline, centreHeightMm) {
-  const random = seededRandom(settings.seed);
-  const dust = [];
-  for (let n = 0; n < settings.grains; n += 1) {
-    const at = Math.floor(random() * outline.length);
-    const a = outline[at];
-    const b = outline[(at + 1) % outline.length];
-    const t = random();
-    const x = a.x + (b.x - a.x) * t;
-    const height = a.height + (b.height - a.height) * t;
-    const inward = Math.hypot(x, height - centreHeightMm);
-    const deep = settings.nearestMm + settings.widthMm * random() ** settings.power;
-    dust.push({
-      x: x - (x / inward) * deep,
-      height: height - ((height - centreHeightMm) / inward) * deep,
-      shade: Math.floor(random() * settings.shades),
-    });
-  }
-  return dust;
-}
 
 // A round dot of a given radius in pixels, ready to be set down at any
 // place on a sheet `width` pixels wide: for each of FINE x FINE places
@@ -92,27 +69,38 @@ export function sheetFor(settings, egg, pxPerMm) {
   };
 }
 
-// Sets the grains' pixels. settings: the release's `look`. sand: the sand.
-// dust: the rim's dust (rimDust). egg: { heightMm, halfWidthMm }.
-export function createGrainPainter(settings, sand, dust, egg) {
+// Sets the grains' pixels. settings: the release's `look`. sand: the sand
+// (src/eighteen/sand.js): its first `coarse` grains are the coarse ones,
+// the rest is dust. egg: { heightMm, halfWidthMm }.
+export function createGrainPainter(settings, sand, egg) {
   let scale = 0; // the scale and the sheet's width the stamps were made for
   let madeFor = 0;
   let grainStamps = null;
   let dustStamps = null;
 
-  // One dot. `colour` is its red, green and blue as the low 24 bits of a
-  // pixel. Where dots overlap, the one that covers a pixel most has it.
-  function dot(pixels, width, height, kit, px, py, colour) {
-    const ix = Math.floor(px);
-    const iy = Math.floor(py);
-    if (!(ix >= kit.reach && iy >= kit.reach && ix < width - kit.reach && iy < height - kit.reach)) return;
-    const stamp = kit.stamps[Math.floor((py - iy) * FINE) * FINE + Math.floor((px - ix) * FINE)];
-    const { step, cover } = stamp;
-    const own = iy * width + ix;
-    for (let n = 0; n < step.length; n += 1) {
-      const at = own + step[n];
-      const a = cover[n];
-      if (a > pixels[at] >>> 24) pixels[at] = ((a << 24) | colour) >>> 0;
+  // The dots of the grains `from` to `to - 1`, all of one size. `colours`:
+  // for each shade, its red, green and blue as the low 24 bits of a pixel.
+  // Where dots overlap, the one that covers a pixel most has it; of two
+  // that cover it alike, the one set down first.
+  function dots(pixels, width, height, kit, from, to, colours, leftMm, topMm, pxPerMm) {
+    const { reach, stamps } = kit;
+    const { x, height: up, shakeX, shakeY, shade } = sand;
+    for (let g = from; g < to; g += 1) {
+      const px = (x[g] + shakeX[g] - leftMm) * pxPerMm;
+      const py = (topMm - up[g] - shakeY[g]) * pxPerMm;
+      const ix = Math.floor(px);
+      const iy = Math.floor(py);
+      if (!(ix >= reach && iy >= reach && ix < width - reach && iy < height - reach)) continue;
+      const stamp = stamps[Math.floor((py - iy) * FINE) * FINE + Math.floor((px - ix) * FINE)];
+      const step = stamp.step;
+      const cover = stamp.cover;
+      const colour = colours[shade[g]];
+      const own = iy * width + ix;
+      for (let n = 0; n < step.length; n += 1) {
+        const at = own + step[n];
+        const a = cover[n];
+        if (a > pixels[at] >>> 24) pixels[at] = ((a << 24) | colour) >>> 0;
+      }
     }
   }
 
@@ -124,41 +112,29 @@ export function createGrainPainter(settings, sand, dust, egg) {
       scale = pxPerMm;
       madeFor = width;
       grainStamps = makeStamps(settings.grainMm * pxPerMm, width);
-      dustStamps = makeStamps(settings.grainMm * settings.rim.fine * pxPerMm, width);
+      dustStamps = makeStamps(settings.dustMm * pxPerMm, width);
     }
     const sheet = sheetFor(settings, egg, pxPerMm);
-    const colours = ground.sand.map((hex) => {
+    const pixelColour = (hex) => {
       const [r, g, b] = hexToRgb(hex);
       return (b << 16) | (g << 8) | r;
-    });
+    };
+    const grainColours = ground.sand.map(pixelColour);
+    const dustColours = ground.dust.map(pixelColour);
     pixels.fill(0);
-    if (ground.rim) {
-      for (const grain of dust) {
-        dot(pixels, width, height, dustStamps, (grain.x - sheet.leftMm) * pxPerMm, (sheet.topMm - grain.height) * pxPerMm, colours[grain.shade]);
-      }
-    }
-    for (let n = 0; n < sand.count; n += 1) {
-      dot(
-        pixels,
-        width,
-        height,
-        grainStamps,
-        (sand.x[n] + sand.shakeX[n] - sheet.leftMm) * pxPerMm,
-        (sheet.topMm - sand.height[n] - sand.shakeY[n]) * pxPerMm,
-        colours[sand.shade[n]],
-      );
-    }
+    // The coarse grains first, so that they lie on top of the dust.
+    dots(pixels, width, height, grainStamps, 0, sand.coarse, grainColours, sheet.leftMm, sheet.topMm, pxPerMm);
+    dots(pixels, width, height, dustStamps, sand.coarse, sand.count, dustColours, sheet.leftMm, sheet.topMm, pxPerMm);
   };
 }
 
 // settings: the release's `look`. sand: the sand (src/eighteen/sand.js).
 // outline: the egg's outline points. egg: { heightMm, halfWidthMm }.
-// centreHeightMm: the egg's middle. makeCanvas: makes a canvas of a size;
-// the browser's own where none is given.
-export function createEighteenLook(settings, sand, outline, egg, centreHeightMm, makeCanvas) {
+// makeCanvas: makes a canvas of a size; the browser's own where none is
+// given.
+export function createEighteenLook(settings, sand, outline, egg, makeCanvas) {
   const grounds = settings.grounds;
-  const dust = rimDust(settings.rim, outline, centreHeightMm);
-  const paint = createGrainPainter(settings, sand, dust, egg);
+  const paint = createGrainPainter(settings, sand, egg);
   const newCanvas =
     makeCanvas ||
     ((width, height) => {

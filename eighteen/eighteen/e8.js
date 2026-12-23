@@ -156,6 +156,9 @@ export const UPRIGHT = { ten: 1, six: 21 };
 //   largest    the larger of those two values
 //   ten, six   { first, second }: the two pictures for the ten-fold and the
 //              six-fold way of tilting (see tiltedView)
+//   links      the pairs of neighbouring points, as [i, j] with i < j: in
+//              each of the two shapes every point has 12 nearest
+//              neighbours, which makes 720 links a shape and 1,440 in all
 export function createE8(upright = UPRIGHT) {
   const roots = e8Roots();
   const one = picture(roots, turnPlane(1));
@@ -164,11 +167,24 @@ export function createE8(upright = UPRIGHT) {
   const largest = Math.max(...size);
   const smallest = Math.min(...size);
   const inner = size.map((value) => value < (largest + smallest) / 2);
+  // How far apart two points are in the four dimensions of the two
+  // pictures, squared.
+  const apart = (i, j) =>
+    (one[i][0] - one[j][0]) ** 2 + (one[i][1] - one[j][1]) ** 2 + (eleven[i][0] - eleven[j][0]) ** 2 + (eleven[i][1] - eleven[j][1]) ** 2;
+  const links = [];
+  for (const which of [true, false]) {
+    const own = [];
+    for (let i = 0; i < roots.length; i += 1) if (inner[i] === which) own.push(i);
+    let nearest = Infinity;
+    for (const i of own) for (const j of own) if (i < j) nearest = Math.min(nearest, apart(i, j));
+    for (const i of own) for (const j of own) if (i < j && apart(i, j) < nearest * 1.001) links.push([i, j]);
+  }
   return {
     count: roots.length,
     inner,
     size,
     largest,
+    links,
     ten: uprightPair(one, eleven, upright.ten),
     six: uprightPair(one, eleven.map(flipped), upright.six),
   };
