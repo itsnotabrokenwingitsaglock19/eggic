@@ -8,8 +8,10 @@
 // figure; holding sees deeper, the heaps draw in, the echoes arrive, the
 // dust creeps along the links, and the sand trembles more. The trembling
 // passes outward from the finger in slow rings. Sliding to another spot
-// turns the figure towards that spot's. When the note ends the sand lands
-// softly, and then nothing changes: it stays as it lies.
+// turns the figure towards that spot's. When the note of one spot has been
+// held very long, the heaps pack into crowns (src/eighteen/sand.js). When
+// the note ends the sand lands softly, and then nothing changes: it stays
+// as it lies.
 
 const clamp01 = (value) => Math.min(1, Math.max(0, value));
 const smooth = (value) => value * value * (3 - 2 * value);
@@ -30,6 +32,8 @@ export function createPlay(release, figure, sand, vibratoHz) {
   let swept = false; // the broom was used while a note sounded: that note gathers nothing more
   let wasPlayed = false;
   let seconds = 0; // how long the note has been held
+  let spot = null; // the spot whose note sounds: its note and column
+  let spotSeconds = 0; // how long the note of that one spot has been held; the crowns go by this
   let size = 1; // the heaps' width, against their usual width
   let press = 0.5;
   let sourceX = 0; // where the note spreads from: the finger, or where it last was
@@ -70,6 +74,10 @@ export function createPlay(release, figure, sand, vibratoHz) {
         frontMm += spread.mmPerSecond * dt;
         if (frontMm > spread.wholeEggMm) frontMm = Infinity;
       }
+      const here = `${note.note} ${note.column}`;
+      if (begins || here !== spot) spotSeconds = 0; // a new touch or another spot: the crowns begin again
+      spot = here;
+      spotSeconds += dt;
       const goal = figure.tiltsFor(note.note, note.column);
       if (loose) {
         // Nothing to turn from: the figure is this spot's at once.
@@ -108,6 +116,7 @@ export function createPlay(release, figure, sand, vibratoHz) {
       shakeMm: shakeMm * level,
       hard: press,
       heldShare: clamp01(seconds / held.seconds),
+      spotSeconds,
       sweep: smooth(clamp01((seconds - rim.sweepFromSeconds) / rim.sweepOverSeconds)),
       sourceX,
       sourceY,
@@ -126,6 +135,7 @@ export function createPlay(release, figure, sand, vibratoHz) {
     size = 1;
     level = 0;
     frontMm = Infinity;
+    spotSeconds = 0;
   }
 
   return {
@@ -133,6 +143,7 @@ export function createPlay(release, figure, sand, vibratoHz) {
     sweep,
     tilts: () => ({ ten: tiltTen, six: tiltSix }),
     heldSeconds: () => seconds,
+    spotSeconds: () => spotSeconds,
     size: () => size,
     front: () => frontMm,
     level: () => level,

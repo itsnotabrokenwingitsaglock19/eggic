@@ -2,7 +2,8 @@
 // figures of E8, a shape in eight dimensions (src/eighteen/e8.js). Each
 // spot of the egg has its own figure. The sand has two sizes, coarse grains
 // and fine dust. A held note gathers the figure, tightens it, makes the
-// sand tremble, and in a long hold lets dust creep from heap to heap.
+// sand tremble, and in a long hold lets dust creep from heap to heap; in a
+// very long hold the heaps pack into crowns.
 // Nothing here is shown to a user except `title`. Values marked "stand-in"
 // are starting points to be set by eye and ear on the phone.
 
@@ -213,6 +214,30 @@ export default {
       seconds: 1.8, // a ring passes a spot this often
       least: 0.3, // between two rings the sand trembles this much of the usual,
       most: 1.7, //   in a ring this much
+    },
+    // The crowns: when the note of one spot has been held very long, each
+    // heap packs into a crown. A share of its grains stays in the middle
+    // as a core; the others take sites round it, laid out the way balls
+    // pack on a table. A new touch, or a slide to another spot, lets the
+    // crowns fall back into heaps. All stand-ins.
+    crown: {
+      fromSeconds: 7, // the heap at the finger begins when the note has been held this long,
+      mmPerSecond: 9, //   those further away later: the order spreads from the finger at this speed,
+      growSeconds: 1.6, //   and a heap takes this long to turn into a crown
+      spacingMm: 0.34, // from one site to the next
+      coreShare: 0.5, // this share of a heap's grains stays in the core,
+      coreRadius: 0.62, //   which is drawn in to this share of the heap's width
+      coreGapMm: 0.22, // the bare ground between the core and the first sites
+      reach: 1.9, // a crown is this many times as wide as its heap: as wide as the heap with its skirt,
+      gapMm: 0.2, //   but stops this far short of half-way to the next heap,
+      neighbourFromMm: 0.3, //   counting heaps at least this large,
+      leastMm: 0.36, //   and is never smaller than this,
+      widestMm: 3.6, //   nor larger than this
+      oneSpotMm: 1.3, // heaps nearer to each other than this make one crown between them
+      haloMm: 0.35, // the skirt of dust lies in a band this wide round the crown
+      calm: 0.8, // the grains of a crown tremble this much less than those of a loose heap,
+      throwsBelow: 0.05, //   and a heap throws grains only until it has turned this far into a crown
+      everyFrames: 10, // the crowns are laid out anew every so many frames, as sand still comes and goes
     },
     landSeconds: 0.3, // when the note ends, hops and trembling die away over this long
     // While a note is held:

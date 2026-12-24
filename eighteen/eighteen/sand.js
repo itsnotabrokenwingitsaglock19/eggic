@@ -19,6 +19,9 @@
 // soon as the note reaches it and no place takes it, so that the egg's
 // edge is always marked.
 //
+// In a very long hold the heaps pack into crowns: a dark core with grains
+// in order round it (see "the crowns" below).
+//
 // All of this happens only where the note has reached: it spreads over the
 // egg from the finger. When nothing sounds, nothing moves.
 //
@@ -332,6 +335,158 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
     liveTurn += 1;
   }
 
+  // ---- the crowns ----------------------------------------------------------
+
+  // When the note of one spot has been held very long, the heaps pack into
+  // crowns, the nearest to the finger first. A share of a heap's grains
+  // stays in its middle as a core, drawn in a little. The others take sites
+  // round it, laid out the way balls pack on a table, each with six round
+  // it: one grain to a site, and two where the crown is small. The skirt of
+  // dust makes room and lies round the crown. Heaps that lie almost on one
+  // spot make one crown between them. A crown trembles less than a loose
+  // heap and throws no grains. It stays when the note ends; the next note
+  // lets it fall back into a heap.
+  const crown = settings.crown;
+  // The sites, measured in sites, the nearest to the middle first. u points
+  // away from the figure's middle, v across.
+  const sites = [];
+  const rows = Math.ceil(crown.widestMm / crown.spacingMm);
+  for (let a = -2 * rows; a <= 2 * rows; a += 1) {
+    for (let b = -2 * rows; b <= 2 * rows; b += 1) {
+      const u = a + b / 2;
+      const v = (b * Math.sqrt(3)) / 2;
+      const far = Math.sqrt(u * u + v * v);
+      if (far * crown.spacingMm <= crown.widestMm) sites.push({ u, v, far, turn: Math.atan2(v, u) });
+    }
+  }
+  sites.sort((p, q) => (Math.abs(p.far - q.far) > 1e-6 ? p.far - q.far : p.turn - q.turn));
+  const siteU = Float32Array.from(sites, (site) => site.u * crown.spacingMm);
+  const siteV = Float32Array.from(sites, (site) => site.v * crown.spacingMm);
+  const siteFar = Float32Array.from(sites, (site) => site.far * crown.spacingMm);
+
+  const order = new Float32Array(heaps); // how far each heap has turned into a crown, 0 to 1
+  // `leader`: the heap whose crown a heap's grains belong to. What follows
+  // is kept for each leader.
+  const leader = Int32Array.from({ length: heaps }, (_, i) => i);
+  const middleX = new Float32Array(heaps); // the middle of its crown: the middle of its heaps
+  const middleY = new Float32Array(heaps);
+  const awayX = new Float32Array(heaps); // the direction away from the figure's middle
+  const awayY = new Float32Array(heaps);
+  const members = new Int32Array(heaps); // how many heaps it leads, itself among them
+  const inCrown = new Int32Array(heaps); // how many grains they have
+  const coreOf = new Int32Array(heaps); // how many of those stay in the cores
+  const firstSite = new Int32Array(heaps); // the first site outside the core,
+  const siteCount = new Int32Array(heaps); //   and how many sites the crown has from there
+  const crownMm = new Float32Array(heaps); // how far the crown reaches from its middle
+  const slot = new Int32Array(coarse); // a grain's rank among the grains of its crown, the inmost first
+  const listed = new Int32Array(coarse);
+  const firstOf = new Int32Array(heaps + 1);
+  let crownTurn = 0;
+  const smooth = (value) => value * value * (3 - 2 * value);
+  const isThere = (heap) => figure.present[heap] > 0.99;
+
+  // Lay the crowns out for the figure and the sand as they are now.
+  function layCrowns() {
+    // Heaps on one spot share a crown.
+    const oneSpotSquared = crown.oneSpotMm * crown.oneSpotMm;
+    middleX.fill(0);
+    middleY.fill(0);
+    members.fill(0);
+    for (let i = 0; i < heaps; i += 1) {
+      leader[i] = i;
+      if (isThere(i)) {
+        for (let j = 0; j < i; j += 1) {
+          const dx = figure.x[i] - figure.x[j];
+          const dy = figure.height[i] - figure.height[j];
+          if (isThere(j) && dx * dx + dy * dy < oneSpotSquared) {
+            leader[i] = leader[j];
+            break;
+          }
+        }
+      }
+      middleX[leader[i]] += figure.x[i];
+      middleY[leader[i]] += figure.height[i];
+      members[leader[i]] += 1;
+    }
+    // Every grain's rank in its crown: sort the grains by crown, and within
+    // a crown by how far out their own spot in the heap is.
+    inCrown.fill(0);
+    for (let g = 0; g < coarse; g += 1) if (place[g] >= 0) inCrown[leader[place[g]]] += 1;
+    firstOf[0] = 0;
+    for (let i = 0; i < heaps; i += 1) firstOf[i + 1] = firstOf[i] + inCrown[i];
+    inCrown.fill(0);
+    for (let g = 0; g < coarse; g += 1) {
+      if (place[g] < 0) continue;
+      const lead = leader[place[g]];
+      // Put it in among those already listed, the inmost first.
+      let k = firstOf[lead] + inCrown[lead];
+      while (k > firstOf[lead] && own[listed[k - 1]] > own[g]) {
+        listed[k] = listed[k - 1];
+        k -= 1;
+      }
+      listed[k] = g;
+      inCrown[lead] += 1;
+    }
+    for (let i = 0; i < heaps; i += 1) {
+      for (let k = firstOf[i]; k < firstOf[i + 1]; k += 1) slot[listed[k]] = k - firstOf[i];
+    }
+    for (let i = 0; i < heaps; i += 1) {
+      if (leader[i] !== i) continue;
+      middleX[i] /= members[i];
+      middleY[i] /= members[i];
+      const fromMiddleX = middleX[i];
+      const fromMiddleY = middleY[i] - centreHeightMm;
+      const out = Math.sqrt(fromMiddleX * fromMiddleX + fromMiddleY * fromMiddleY);
+      awayX[i] = out > 1e-6 ? fromMiddleX / out : 0;
+      awayY[i] = out > 1e-6 ? fromMiddleY / out : 1;
+      // A crown is as wide as its heap with its skirt, and keeps clear of
+      // the next heap.
+      let widest = 0;
+      let nearest = Infinity;
+      for (let j = 0; j < heaps; j += 1) {
+        if (leader[j] === i) {
+          if (figure.radius[j] > widest) widest = figure.radius[j];
+        } else if (figure.present[j] > 0.5 && figure.radius[j] >= crown.neighbourFromMm) {
+          const dx = middleX[i] - figure.x[j];
+          const dy = middleY[i] - figure.height[j];
+          const far = Math.sqrt(dx * dx + dy * dy);
+          if (far < nearest) nearest = far;
+        }
+      }
+      const reachMm = Math.max(crown.leastMm, Math.min(widest * crown.reach, nearest / 2 - crown.gapMm, crown.widestMm));
+      const coreMm = widest * crown.coreRadius + crown.coreGapMm;
+      let first = 0;
+      while (first < sites.length - 1 && siteFar[first] < coreMm) first += 1;
+      let last = first;
+      while (last < sites.length - 1 && siteFar[last + 1] <= reachMm) last += 1;
+      firstSite[i] = first;
+      siteCount[i] = last - first + 1;
+      crownMm[i] = siteFar[last];
+      // The crown takes one grain to a site, two at most; the rest is the core.
+      coreOf[i] = Math.max(Math.round(inCrown[i] * crown.coreShare), inCrown[i] - 2 * siteCount[i]);
+    }
+  }
+
+  // How far each heap has turned into a crown, when the note of this spot
+  // has been held for `seconds` and spreads from (sourceX, sourceY).
+  function findCrowns(seconds, sourceX, sourceY) {
+    let any = false;
+    for (let i = 0; i < heaps; i += 1) {
+      const dx = figure.x[i] - sourceX;
+      const dy = figure.height[i] - sourceY;
+      const begun = seconds - crown.fromSeconds - Math.sqrt(dx * dx + dy * dy) / crown.mmPerSecond;
+      order[i] = begun > 0 && isThere(i) ? smooth(clamp01(begun / crown.growSeconds)) : 0;
+      if (order[i] > 0) any = true;
+    }
+    if (!any) {
+      crownTurn = 0;
+      return;
+    }
+    // Sand still comes and goes, so the crowns are laid out anew now and then.
+    if (crownTurn % crown.everyFrames === 0) layCrowns();
+    crownTurn += 1;
+  }
+
   // ---- moving the grains -------------------------------------------------
 
   // How strongly each place trembles just now (see `ringAt` below).
@@ -352,14 +507,17 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
   //   shakeMm           how far a grain in its place is thrown about as it trembles
   //   hard              how hard the finger presses, 0 to 1
   //   heldShare         how far the holding has come, 0 to 1
+  //   spotSeconds       how long the note of this one spot has been held
   //   sweep             how strongly loose sand is swept outward, 0 to 1
   //   sourceX, sourceY  where the note spreads from
   //   frontMm           how far it has spread; sand beyond it lies still
   //   ringAt(mm)        how strongly the sand trembles at a distance from
   //                     the source: the trembling passes outward in rings
   // Answers whether any grain is still on its way.
-  function move(dt, { level, size, shakeMm, hard, heldShare, sweep, sourceX, sourceY, frontMm, ringAt }) {
+  function move(dt, { level, size, shakeMm, hard, heldShare, spotSeconds, sweep, sourceX, sourceY, frontMm, ringAt }) {
     let moving = false;
+    // The crowns change only while a note sounds; after it they stay.
+    if (level === 1 && homing === 0) findCrowns(spotSeconds, sourceX, sourceY);
 
     if (homing > 0) {
       // The broom: every grain goes back to where it lay at the start,
@@ -471,16 +629,41 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
       let toY;
       let ring;
       let edge; // 0 in the middle of a heap, 1 at its rim; dust is always on livelier ground
+      let ordered = 0; // how far its heap is a crown
       if (isCoarse) {
-        const r = figure.radius[at] * size * rootOwn[g];
+        const lead = leader[at];
+        ordered = order[lead];
+        const inCore = ordered === 0 || slot[g] < coreOf[lead];
+        // The core of a crown is drawn in a little.
+        const r = figure.radius[at] * size * rootOwn[g] * (ordered > 0 && inCore ? 1 - (1 - crown.coreRadius) * ordered : 1);
         toX = figure.x[at] + turnX[g] * r;
         toY = figure.height[at] + turnY[g] * r;
+        if (!inCore) {
+          // Not of the core: it goes to its site in the crown. Where a
+          // crown has fewer sites than grains, grains share.
+          const site = firstSite[lead] + ((slot[g] - coreOf[lead]) % siteCount[lead]);
+          const siteX = middleX[lead] + siteU[site] * awayX[lead] + siteV[site] * awayY[lead];
+          const siteY = middleY[lead] + siteU[site] * awayY[lead] - siteV[site] * awayX[lead];
+          toX += (siteX - toX) * ordered;
+          toY += (siteY - toY) * ordered;
+        }
         ring = grainRing[at];
         edge = own[g];
       } else if (at < heaps) {
-        const r = figure.radius[at] * size * skirtOwn[g];
-        toX = figure.x[at] + turnX[g] * r;
-        toY = figure.height[at] + turnY[g] * r;
+        let r = figure.radius[at] * size * skirtOwn[g];
+        const lead = leader[at];
+        const turned = order[lead];
+        toX = figure.x[at];
+        toY = figure.height[at];
+        if (turned > 0) {
+          // The skirt makes room: it lies round the crown.
+          const round = crownMm[lead] + crown.haloMm * (0.3 + own[g]);
+          if (round > r) r += (round - r) * turned;
+          toX += (middleX[lead] - toX) * turned;
+          toY += (middleY[lead] - toY) * turned;
+        }
+        toX += turnX[g] * r;
+        toY += turnY[g] * r;
         ring = dustRing[at];
         edge = 1;
       } else if (at < figure.places) {
@@ -540,10 +723,11 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
         height[g] = toY;
       }
       if (!trembles) continue;
-      const tremble = 2 * shakeMm * ring * (pile.stillShare + (1 - pile.stillShare) * edge * edge) * (isCoarse ? 1 : pile.dustMore);
+      // A crown holds its grains: they tremble less, and none is thrown out.
+      const tremble = 2 * shakeMm * ring * (pile.stillShare + (1 - pile.stillShare) * edge * edge) * (isCoarse ? 1 - crown.calm * ordered : pile.dustMore);
       shakeX[g] = (random() - 0.5) * tremble;
       shakeY[g] = (random() - 0.5) * tremble;
-      if (isCoarse && random() < throwRate * ring * edge * edge * edge) {
+      if (isCoarse && ordered < crown.throwsBelow && random() < throwRate * ring * edge * edge * edge) {
         // Thrown out of the heap, the way it lies from the middle. It hops
         // back by itself.
         const length = pile.throwMm + figure.radius[at] * between(pile.throwRadii, thrown * random());
@@ -569,6 +753,8 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
     hopLeft.fill(0);
     rest.fill(0);
     atRim.fill(0);
+    order.fill(0);
+    crownTurn = 0;
     homing = settings.reset.seconds;
   }
 
@@ -580,10 +766,13 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
 
   // Where the sand is: how many grains of each size lie loose, how much of
   // the loose sand lies in the rim, how many heaps, skirts, echoes and
-  // links have sand, and how many grains of dust each kind of place holds.
+  // links have sand, how many grains of dust each kind of place holds, how
+  // many crowns there are (begun or complete), and how many grains lie on
+  // the sites of crowns.
   function counts() {
     const seen = new Uint8Array(heaps + dustPlaces);
-    const tally = { looseGrains: 0, looseDust: 0, inRim: 0, heaps: 0, skirts: 0, echoes: 0, links: 0, dustInSkirts: 0, dustInEchoes: 0, dustInLinks: 0 };
+    const crowned = new Uint8Array(heaps);
+    const tally = { looseGrains: 0, looseDust: 0, inRim: 0, heaps: 0, skirts: 0, echoes: 0, links: 0, dustInSkirts: 0, dustInEchoes: 0, dustInLinks: 0, crowns: 0, grainsInCrowns: 0 };
     for (let g = 0; g < count; g += 1) {
       const at = place[g];
       if (at < 0) {
@@ -593,6 +782,13 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
         continue;
       }
       const kind = g < coarse ? 'heaps' : at < heaps ? 'skirts' : at < figure.places ? 'echoes' : 'links';
+      if (g < coarse && order[leader[at]] > 0) {
+        if (!crowned[leader[at]]) {
+          crowned[leader[at]] = 1;
+          tally.crowns += 1;
+        }
+        if (slot[g] >= coreOf[leader[at]]) tally.grainsInCrowns += 1;
+      }
       if (kind === 'skirts') tally.dustInSkirts += 1;
       else if (kind === 'echoes') tally.dustInEchoes += 1;
       else if (kind === 'links') tally.dustInLinks += 1;
@@ -614,6 +810,7 @@ export function createSand(settings, figure, egg, { skirt, links: joins, centreH
     shade,
     shakeX,
     shakeY,
+    crowned: order, // how far each heap of the figure has turned into a crown, 0 to 1
     share,
     move,
     reset,
