@@ -221,8 +221,8 @@ export default {
     // pack on a table. A new touch, or a slide to another spot, lets the
     // crowns fall back into heaps. All stand-ins.
     crown: {
-      fromSeconds: 7, // the heap at the finger begins when the note has been held this long,
-      mmPerSecond: 9, //   those further away later: the order spreads from the finger at this speed,
+      fromSeconds: 5, // the heap at the finger begins when the note has been held this long,
+      mmPerSecond: 14, //   those further away later: the order spreads from the finger at this speed,
       growSeconds: 1.6, //   and a heap takes this long to turn into a crown
       spacingMm: 0.34, // from one site to the next
       coreShare: 0.5, // this share of a heap's grains stays in the core,
