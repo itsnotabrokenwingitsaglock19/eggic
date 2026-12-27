@@ -258,12 +258,12 @@ export default {
     dustMm: 0.075, // a grain of dust's radius
     sheetRoomMm: 1, // the sheet the grains are drawn on reaches this far beyond the egg
     rememberGround: true, // the ground is kept on the phone between visits
-    tintSeconds: 0.35, // how quickly the egg takes a new note's tint
-    firstTint: 'c', // the tint before any note has been played
     // The grounds, in the order the swap steps through them; the first is
     // the one a new phone starts in. `sand` is the colours of the coarse
-    // grains (the eyes and the mouths), `dust` those of the fine dust. The
-    // first three are stand-ins, taken over from eighteen.
+    // grains (the eyes and the mouths), `dust` those of the fine dust.
+    // There are five: the dark sand alone, and two yellows, #FFE14A and
+    // #FFCC33, each once as the egg under the dark sand and once as the
+    // sand itself. Nothing is on black.
     grounds: [
       // Sand only: the egg has no colour of its own and is seen by its sand.
       {
@@ -272,31 +272,34 @@ export default {
         sand: ['#22201D', '#2E2B28', '#3A3733', '#46423E'],
         dust: ['#4C4843', '#56524C', '#605C55', '#6A655E'],
       },
-      // Gold dust on black, as in Japanese lacquer work.
+      // The dark sand on an egg in the first yellow.
       {
-        name: 'gold dust on black',
-        egg: '#100F0E',
-        sand: ['#E6BF55', '#D4A63A', '#F1D47C', '#C0902C'],
-        dust: ['#B5933D', '#A5802B', '#BFA255', '#967023'],
-      },
-      // The egg takes a pale tint from the note of the row, and keeps it
-      // after the finger lifts.
-      {
-        name: 'tint',
+        name: 'dark sand on lemon yellow',
+        egg: '#FFE14A',
         sand: ['#22201D', '#2E2B28', '#3A3733', '#46423E'],
         dust: ['#4C4843', '#56524C', '#605C55', '#6A655E'],
-        tints: { c: '#F3EAD8', d: '#F3E2D6', e: '#E6ECD8', f: '#DCEBE2', g: '#DBE9EA', a: '#E3E0EF', b: '#ECDFEC', c2: '#F1DFE4' },
       },
-      // The sand in the yellow of the emoji's faces: the dust in shades
-      // round their average yellow, #F2C250 (measured over the faces of the
-      // fifteen emoji as they were given), the coarse grains lighter so
-      // that eyes and mouths show; on a dark egg, since yellow sand does
-      // not show on the pale page.
+      // Sand in the first yellow on the pale page: every other grain of
+      // dust is a tenth deeper, and the coarse grains are an eighth deeper,
+      // so that eyes and mouths show; the same yellow, no other colour.
       {
-        name: 'emoji yellow',
-        egg: '#1A1712',
-        sand: ['#FBDD86', '#F8D676', '#FDE394', '#F6D06C'],
-        dust: ['#F2C250', '#EBB944', '#F7CB5E', '#F3C24E'],
+        name: 'lemon yellow sand',
+        egg: null,
+        sand: ['#E0C641', '#E0C641', '#E0C641', '#E0C641'],
+        dust: ['#FFE14A', '#E6CB43', '#FFE14A', '#E6CB43'],
+      },
+      // The same two with the second, warmer yellow.
+      {
+        name: 'dark sand on warm yellow',
+        egg: '#FFCC33',
+        sand: ['#22201D', '#2E2B28', '#3A3733', '#46423E'],
+        dust: ['#4C4843', '#56524C', '#605C55', '#6A655E'],
+      },
+      {
+        name: 'warm yellow sand',
+        egg: null,
+        sand: ['#E0B42D', '#E0B42D', '#E0B42D', '#E0B42D'],
+        dust: ['#FFCC33', '#E6B82E', '#FFCC33', '#E6B82E'],
       },
     ],
   },
