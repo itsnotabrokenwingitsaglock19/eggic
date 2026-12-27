@@ -261,9 +261,12 @@ export default {
     // The grounds, in the order the swap steps through them; the first is
     // the one a new phone starts in. `sand` is the colours of the coarse
     // grains (the eyes and the mouths), `dust` those of the fine dust.
-    // There are five: the dark sand alone, and two yellows, #FFE14A and
+    // There are nine: the dark sand alone; two yellows, #FFE14A and
     // #FFCC33, each once as the egg under the dark sand and once as the
-    // sand itself. Nothing is on black.
+    // sand itself; and four with fire engine red (#CE2029) and a
+    // high-visibility yellow (#DFFF00). Sand in a colour has every other
+    // grain of dust a tenth deeper and its coarse grains an eighth deeper,
+    // so that eyes and mouths show. Nothing is on black.
     grounds: [
       // Sand only: the egg has no colour of its own and is seen by its sand.
       {
@@ -300,6 +303,34 @@ export default {
         egg: null,
         sand: ['#E0B42D', '#E0B42D', '#E0B42D', '#E0B42D'],
         dust: ['#FFCC33', '#E6B82E', '#FFCC33', '#E6B82E'],
+      },
+      // Red sand on the pale page.
+      {
+        name: 'red sand',
+        egg: null,
+        sand: ['#B51C24', '#B51C24', '#B51C24', '#B51C24'],
+        dust: ['#CE2029', '#B91D25', '#CE2029', '#B91D25'],
+      },
+      // Sand in a third yellow, #FFD93B, on a red egg.
+      {
+        name: 'yellow sand on red',
+        egg: '#CE2029',
+        sand: ['#E0BF34', '#E0BF34', '#E0BF34', '#E0BF34'],
+        dust: ['#FFD93B', '#E6C335', '#FFD93B', '#E6C335'],
+      },
+      // The red sand on an egg in the high-visibility yellow.
+      {
+        name: 'red sand on high-visibility yellow',
+        egg: '#DFFF00',
+        sand: ['#B51C24', '#B51C24', '#B51C24', '#B51C24'],
+        dust: ['#CE2029', '#B91D25', '#CE2029', '#B91D25'],
+      },
+      // The dark sand on that egg.
+      {
+        name: 'dark sand on high-visibility yellow',
+        egg: '#DFFF00',
+        sand: ['#22201D', '#2E2B28', '#3A3733', '#46423E'],
+        dust: ['#4C4843', '#56524C', '#605C55', '#6A655E'],
       },
     ],
   },
