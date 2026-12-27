@@ -13,11 +13,11 @@
 // emoji. While any note sounds the sand trembles. A note kept by the drone
 // button alone only keeps the sand trembling.
 //
-// A finger that slides sideways makes a surge: the faster it slides, the
-// harder the dust shakes, the coarse grains of eyes and mouths less, so
-// that the emoji stays readable; and the rim lends its dust to the
-// pictures (src/mmmooojjjiii/sand.js). The surge calms soon after the
-// finger stops or lifts.
+// A finger that slides sideways makes a surge, a slow drag already the
+// full one: the dust shakes hard, the coarse grains of eyes and mouths
+// less, so that the emoji stays readable; and the rim lends its dust to
+// the pictures (src/mmmooojjjiii/sand.js). The surge lasts while the
+// finger turns round and calms after it stops or lifts.
 //
 // Two fingers tune and call nothing. They seldom land in the same moment,
 // and the first of them plays its note until the second is down; so a call

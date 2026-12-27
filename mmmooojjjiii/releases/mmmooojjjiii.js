@@ -116,7 +116,7 @@ export default {
     // sideways slide: its grains fly in and settle beside the coarse
     // grains, so that eyes and mouths grow thicker, and fly back after.
     lend: {
-      share: 0.4, // stand-in: at the full surge this share of the rim's dust is away
+      share: 0.75, // stand-in: at the full surge this share of the rim's dust is away
       riseSeconds: 0.4, // stand-in: how the call for it rises with the surge,
       fallSeconds: 0.7, //   and falls
       flightSeconds: 0.3, // stand-in: how long a grain flies, in and back
@@ -147,13 +147,13 @@ export default {
     trembleMm: [0.02, 0.07], // while a note sounds the sand trembles: for the lightest and the hardest press
     // The surge of a finger that slides sideways. All stand-ins.
     slide: {
-      fromMmPerSecond: 6, // slower than this is no slide,
-      fullMmPerSecond: 60, //   this fast is the full surge
+      fromMmPerSecond: 4, // slower than this is no slide (a resting finger is never quite still),
+      fullMmPerSecond: 20, //   this fast, a slow drag, is the full surge
       evenSeconds: 0.1, // the finger's speed is evened out over about this long
       riseSeconds: 0.12, // how the surge rises,
-      calmSeconds: 0.5, //   and calms after the finger stops or lifts
-      dustMm: 0.35, // at the full surge the dust shakes this far,
-      coarseMm: 0.1, //   the coarse grains of eyes and mouths only this far
+      calmSeconds: 1, //   and calms after the finger stops or lifts, so that a finger turning round keeps it
+      dustMm: 1.6, // at the full surge the dust shakes this far,
+      coarseMm: 0.4, //   the coarse grains of eyes and mouths only this far
     },
   },
 
