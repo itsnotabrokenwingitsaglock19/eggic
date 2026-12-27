@@ -218,6 +218,7 @@ export function start(release) {
       `sand ${sand.coarse} grains and ${sand.moving - sand.coarse} of dust, rim ${sand.count - sand.moving}`,
       `called ${sand.names[sand.called()]} (${sand.share(sand.called())})  ${whole < 0 ? 'mixed' : `all ${sand.names[whole]}`}  spreading ${sand.spreading()} to ${sand.reachMm().toFixed(0)} mm`,
       `held ${play.heldSeconds().toFixed(1)} s, whole ${play.wholeSeconds().toFixed(1)} s  lively ${play.lively()}  stream ${sand.streamSpeed().toFixed(1)} mm/s  gesture ${doing < 0 ? 'none' : `${sand.names[doing]} ${sand.gestureLevel().toFixed(2)}`}  rim ${sand.rimGone().toFixed(1)}`,
+      `surge ${play.surge().toFixed(2)}  ${sand.lent()} of the rim lent`,
     ].concat(instrument.readings());
   }
 

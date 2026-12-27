@@ -2,13 +2,15 @@
 // same sand (src/mmmooojjjiii/pictures-data.js). Every note has two of
 // them: one for the three columns left of the egg's middle line, one for
 // the three right of it. A finger that plays a note calls that emoji: the
-// sand takes its picture, beginning at the finger and spreading outward
+// sand takes its picture, beginning beside the finger and spreading outward
 // slowly for as long as the note sounds, so that playing leaves the egg in
 // several pictures at once and only a long hold brings one emoji whole. No sand is made or
 // lost: every grain has a place in each of the sixteen pictures and flows
 // from one to the next. How far the finger is from the middle line says
 // how lively the sand is meanwhile, and a note held long makes the emoji
-// do a gesture of its own while the rim's dust goes round the egg.
+// do a gesture of its own while the rim's dust goes round the egg. A finger
+// that slides sideways makes the sand shake hard inside the pictures and
+// draws dust from the rim into their eyes and mouths.
 // Nothing here is shown to a user except `title`. Values marked "stand-in"
 // are starting points to be set by eye and ear on the phone.
 
@@ -79,10 +81,11 @@ export default {
     seed: 7,
     shades: 4, // each grain has one of this many shades of its ground's colours
     opensOn: 'nodding', // the picture every visit opens on, and the broom brings back
-    // A call: the picture spreads from the finger.
+    // A call: the picture spreads from the finger, beginning at the
+    // picture's sand nearest the finger.
     call: {
       mmPerSecond: 12, // stand-in: how fast it spreads while its note sounds (the whole egg in three to four seconds)
-      leastMm: 7, // stand-in: after the shortest tap it still spreads this far
+      leastMm: 7, // stand-in: after the shortest tap it still spreads this far into the picture
     },
     // A grain that the call has reached flows to its new place.
     flow: {
@@ -109,6 +112,16 @@ export default {
       mmPerSecond: 7, // stand-in: how fast the rim's dust goes round the egg during a gesture
     },
     trembleEverySeconds: 1 / 30, // the trembling is drawn anew this often
+    // The rim lends its dust to the pictures during the surge of a
+    // sideways slide: its grains fly in and settle beside the coarse
+    // grains, so that eyes and mouths grow thicker, and fly back after.
+    lend: {
+      share: 0.4, // stand-in: at the full surge this share of the rim's dust is away
+      riseSeconds: 0.4, // stand-in: how the call for it rises with the surge,
+      fallSeconds: 0.7, //   and falls
+      flightSeconds: 0.3, // stand-in: how long a grain flies, in and back
+      besideMm: 0.3, // stand-in: how near its coarse grain it settles, usually
+    },
   },
 
   // What the finger and the notes do (src/mmmooojjjiii/play.js).
@@ -132,6 +145,16 @@ export default {
     callAfterSeconds: 0.05,
     longHoldSeconds: 2, // stand-in: once its emoji fills the egg, a note held this much longer begins the gesture
     trembleMm: [0.02, 0.07], // while a note sounds the sand trembles: for the lightest and the hardest press
+    // The surge of a finger that slides sideways. All stand-ins.
+    slide: {
+      fromMmPerSecond: 6, // slower than this is no slide,
+      fullMmPerSecond: 60, //   this fast is the full surge
+      evenSeconds: 0.1, // the finger's speed is evened out over about this long
+      riseSeconds: 0.12, // how the surge rises,
+      calmSeconds: 0.5, //   and calms after the finger stops or lifts
+      dustMm: 0.35, // at the full surge the dust shakes this far,
+      coarseMm: 0.1, //   the coarse grains of eyes and mouths only this far
+    },
   },
 
   // The gestures (src/mmmooojjjiii/gestures.js), one for every emoji.

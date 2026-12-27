@@ -13,10 +13,21 @@
 // emoji. While any note sounds the sand trembles. A note kept by the drone
 // button alone only keeps the sand trembling.
 //
+// A finger that slides sideways makes a surge: the faster it slides, the
+// harder the dust shakes, the coarse grains of eyes and mouths less, so
+// that the emoji stays readable; and the rim lends its dust to the
+// pictures (src/mmmooojjjiii/sand.js). The surge calms soon after the
+// finger stops or lifts.
+//
 // Two fingers tune and call nothing. They seldom land in the same moment,
 // and the first of them plays its note until the second is down; so a call
 // is made only once its note has sounded for a moment, or has ended with
 // no second finger on the screen.
+
+const clamp01 = (value) => Math.min(1, Math.max(0, value));
+// A value on its way to a goal: the share of the way it covers in dt
+// seconds, when it is to be all but there after `seconds`.
+const toward = (dt, seconds) => 1 - Math.exp((-3 * dt) / seconds);
 
 // release: the release's settings. sand: src/mmmooojjjiii/sand.js.
 export function createPlay(release, sand) {
@@ -37,6 +48,9 @@ export function createPlay(release, sand) {
   let wholeSeconds = 0; //   and for how much of that its emoji has filled the egg
   let lively = 0; // how lively the finger's column is: 0 still, 1 slow, 2 quick
   let waiting = null; // a call not made yet: its picture, where its note began, and how long ago
+  let lastX = null; // where the playing finger was a frame ago, across the egg
+  let slideSpeed = 0; // how fast it slides sideways, in millimetres a second, evened out
+  let surge = 0; // how strong the surge is, 0 to 1
 
   // Let dt seconds pass. `note`: what sounds, or null when nothing does:
   //   played           a finger plays it (false: only the drone button keeps it)
@@ -88,9 +102,21 @@ export function createPlay(release, sand) {
       wholeSeconds = 0;
     }
     wasPlayed = played;
+
+    // The surge of a sideways slide.
+    const slide = settings.slide;
+    const sideways = played && lastX !== null && dt > 0 ? Math.abs(note.x - lastX) / dt : 0;
+    lastX = played ? note.x : null;
+    slideSpeed += (sideways - slideSpeed) * toward(dt, slide.evenSeconds);
+    const goal = clamp01((slideSpeed - slide.fromMmPerSecond) / (slide.fullMmPerSecond - slide.fromMmPerSecond));
+    surge += (goal - surge) * toward(dt, goal > surge ? slide.riseSeconds : slide.calmSeconds);
+    if (goal === 0 && surge < 0.004) surge = 0;
+
     const [light, hard] = settings.trembleMm;
-    const trembleMm = note ? light + (hard - light) * Math.min(1, Math.max(0, note.press || 0)) : 0;
-    return sand.step(dt, { held: played && !waiting, stream, trembleMm, gesture });
+    const usual = note ? light + (hard - light) * clamp01(note.press || 0) : 0;
+    const trembleMm = usual + Math.max(0, slide.dustMm - usual) * surge;
+    const coarseTrembleMm = usual + Math.max(0, slide.coarseMm - usual) * surge;
+    return sand.step(dt, { held: played && !waiting, stream, trembleMm, coarseTrembleMm, gesture, surge });
   }
 
   return {
@@ -100,6 +126,7 @@ export function createPlay(release, sand) {
     heldSeconds: () => heldSeconds,
     wholeSeconds: () => wholeSeconds,
     lively: () => lively,
+    surge: () => surge,
     places,
   };
 }

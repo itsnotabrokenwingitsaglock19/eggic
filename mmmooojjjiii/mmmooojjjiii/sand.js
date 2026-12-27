@@ -5,9 +5,10 @@
 //
 // Every grain has a place in each of the sixteen pictures
 // (src/mmmooojjjiii/pictures.js), and at any time belongs to one of them.
-// A call brings a picture: it starts at a spot of the egg and spreads
-// outward from it, and every grain whose place in the called picture it
-// reaches leaves the picture it was in and flows to that place. A call
+// A call brings a picture: it is made from a spot of the egg, starts
+// where the called picture's sand lies nearest that spot and spreads
+// outward from the spot, and every grain whose place in the called picture
+// it reaches leaves the picture it was in and flows to that place. A call
 // that stops on its way leaves the egg in two pictures at once. Nothing
 // brings a grain back by itself.
 //
@@ -17,6 +18,11 @@
 // the middle go one way round and the outer rings the other. While a
 // picture does its gesture (src/mmmooojjjiii/gestures.js) its grains are
 // moved with it, and the rim's dust goes round the egg.
+//
+// The rim can lend its dust to the pictures: as a surge grows, more and
+// more grains of the rim fly in and settle beside the coarse grains, so
+// that eyes and mouths grow thicker, and fly back to their places in the
+// rim as it falls.
 //
 // The grains are kept in this order: the coarse grains, the dust, the
 // dust of the rim.
@@ -213,17 +219,22 @@ export function createSand(release, traced, outline) {
   }
 
   // Call picture p from the spot (fromXMm, fromHeightMm) of the egg. The
-  // call may be made a little late: `agoSeconds` after its note began.
+  // call may be made a little late: `agoSeconds` after its note began. It
+  // starts at the picture's sand nearest the spot, so that a call from
+  // beside the picture does not have to cross bare ground first; `radius`
+  // is how far it has spread beyond that.
   function call(p, fromXMm, fromHeightMm, agoSeconds = 0) {
     ringsOf(p);
     callNumber += 1;
     const lists = spare.pop() || { order: new Int32Array(moving), far: new Float32Array(moving) };
     const { order, far } = lists;
     let furthest = 0;
+    let nearest = Infinity;
     for (let g = 0; g < moving; g += 1) {
       placeIn(p, g);
       far[g] = Math.hypot(at[0] - fromXMm, at[1] - fromHeightMm);
       if (far[g] > furthest) furthest = far[g];
+      if (far[g] < nearest) nearest = far[g];
     }
     const bins = Math.floor(furthest / BIN_MM) + 1;
     const start = new Int32Array(bins + 1);
@@ -235,7 +246,7 @@ export function createSand(release, traced, outline) {
       order[filled[b]] = g;
       filled[b] += 1;
     }
-    latest = { picture: p, number: callNumber, radius: settings.call.mmPerSecond * agoSeconds, reached: 0, bins, start, lists };
+    latest = { picture: p, number: callNumber, nearest, radius: settings.call.mmPerSecond * agoSeconds, reached: 0, bins, start, lists };
     calls.push(latest);
     called = p;
   }
@@ -330,6 +341,9 @@ export function createSand(release, traced, outline) {
     x[moving + i] = px;
     height[moving + i] = ph;
   }
+  // Where each grain of the rim lies while it is in the rim.
+  const rimX = x.slice(moving);
+  const rimH = height.slice(moving);
   // The outline again in steps of equal length, with the way inward at each:
   // where a grain of the rim is drawn is read from this.
   const RIM_STEPS = 1024;
@@ -359,6 +373,26 @@ export function createSand(release, traced, outline) {
   }
   let rimGone = 0; // how far the rim's dust has gone round, in millimetres
 
+  // ---- the rim's dust lent to the pictures --------------------------------------
+  // Each grain of the rim has its turn (the earlier, the smaller the surge
+  // that calls it), a coarse grain it settles beside, and a grain of dust
+  // whose trembling it shares while it is away.
+  const lendTurn = new Float32Array(rimCount);
+  const lentTo = new Int32Array(rimCount);
+  const lentLike = new Int32Array(rimCount);
+  const lentOffX = new Float32Array(rimCount);
+  const lentOffH = new Float32Array(rimCount);
+  const lentWay = new Float32Array(rimCount); // how far it has flown in, 0 to 1
+  for (let i = 0; i < rimCount; i += 1) {
+    lendTurn[i] = random();
+    lentTo[i] = Math.floor(random() * coarse);
+    lentLike[i] = coarse + Math.floor(random() * dustCount);
+    lentOffX[i] = settings.lend.besideMm * Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    lentOffH[i] = settings.lend.besideMm * Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+  }
+  let lendLevel = 0; // how much of what the rim may lend is called for, 0 to 1
+  let lent = 0; // how many grains of the rim are away from it
+
   // ---- the trembling ------------------------------------------------------------
   // Numbers from the bell curve, read from a different place every time
   // the trembling is drawn anew.
@@ -373,10 +407,12 @@ export function createSand(release, traced, outline) {
   //   held       the note of the last call still sounds: the call spreads on
   //   stream     how fast the called picture is to stream, in millimetres a
   //              second; the sign says which way round
-  //   trembleMm  how far the sand trembles
+  //   trembleMm  how far the dust trembles,
+  //   coarseTrembleMm  and how far the coarse grains (as far, if not given)
   //   gesture    the called picture is to do its gesture
+  //   surge      how strongly the rim is to lend its dust, 0 to 1
   // Returns whether anything is still moving.
-  function step(dt, { held = false, stream = 0, trembleMm = 0, gesture = false } = {}) {
+  function step(dt, { held = false, stream = 0, trembleMm = 0, coarseTrembleMm = trembleMm, gesture = false, surge = 0 } = {}) {
     clock += dt;
 
     // The calls spread; a call whose note has ended goes on to its least
@@ -386,7 +422,7 @@ export function createSand(release, traced, outline) {
       const sounding = held && one === latest;
       if (sounding) one.radius += settings.call.mmPerSecond * dt;
       else if (one.radius < settings.call.leastMm) one.radius = Math.min(settings.call.leastMm, one.radius + settings.call.mmPerSecond * dt);
-      const upTo = one.start[Math.min(one.bins, Math.floor(one.radius / BIN_MM))];
+      const upTo = one.start[Math.min(one.bins, Math.floor((one.nearest + one.radius) / BIN_MM))];
       const { order } = one.lists;
       for (let i = one.reached; i < upTo; i += 1) reach(order[i], one.picture, one.number, settings.flow.coarseLaterSeconds, settings.flow.seconds);
       one.reached = upTo;
@@ -464,21 +500,22 @@ export function createSand(release, traced, outline) {
         const s = Math.floor(where);
         const t = where - s;
         const deep = rimDeep[i];
-        x[moving + i] = lineX[s] + (lineX[s + 1] - lineX[s]) * t + (inX[s] + (inX[s + 1] - inX[s]) * t) * deep;
-        height[moving + i] = lineH[s] + (lineH[s + 1] - lineH[s]) * t + (inH[s] + (inH[s + 1] - inH[s]) * t) * deep;
+        rimX[i] = lineX[s] + (lineX[s + 1] - lineX[s]) * t + (inX[s] + (inX[s + 1] - inX[s]) * t) * deep;
+        rimH[i] = lineH[s] + (lineH[s + 1] - lineH[s]) * t + (inH[s] + (inH[s + 1] - inH[s]) * t) * deep;
       }
     }
 
     // The trembling, drawn anew every so often while a note sounds.
-    if (trembleMm > 0) {
+    if (trembleMm > 0 || coarseTrembleMm > 0) {
       trembleDue -= dt;
       if (trembleDue <= 0 || !trembling) {
         trembleDue = settings.trembleEverySeconds;
         const a = Math.floor(random() * BELLS);
         const b = Math.floor(random() * BELLS);
         for (let g = 0; g < moving; g += 1) {
-          shakeX[g] = trembleMm * bells[(a + g) & (BELLS - 1)];
-          shakeY[g] = trembleMm * bells[(b + 3 * g) & (BELLS - 1)];
+          const far = g < coarse ? coarseTrembleMm : trembleMm;
+          shakeX[g] = far * bells[(a + g) & (BELLS - 1)];
+          shakeY[g] = far * bells[(b + 3 * g) & (BELLS - 1)];
         }
       }
       trembling = true;
@@ -488,7 +525,38 @@ export function createSand(release, traced, outline) {
       trembling = false;
     }
 
-    return active || stale || calls.length > 0 || trembling;
+    // The rim lends its dust: the call for it rises and falls gently, and
+    // each grain flies in when its turn has come and back when it has passed.
+    lendLevel += (surge - lendLevel) * toward(dt, surge > lendLevel ? settings.lend.riseSeconds : settings.lend.fallSeconds);
+    if (surge === 0 && lendLevel < 0.004) lendLevel = 0;
+    const share = settings.lend.share * lendLevel; // this share of the rim is called away
+    if (rimMm !== 0 || share > 0 || lent > 0) {
+      const flown = dt / settings.lend.flightSeconds;
+      lent = 0;
+      for (let i = 0; i < rimCount; i += 1) {
+        let way = lentWay[i];
+        if (lendTurn[i] < share) way = Math.min(1, way + flown);
+        else if (way > 0) way = Math.max(0, way - flown);
+        lentWay[i] = way;
+        const r = moving + i;
+        if (way > 0) {
+          lent += 1;
+          const t = smooth(way);
+          const to = lentTo[i];
+          x[r] = rimX[i] + (x[to] + lentOffX[i] - rimX[i]) * t;
+          height[r] = rimH[i] + (height[to] + lentOffH[i] - rimH[i]) * t;
+          shakeX[r] = shakeX[lentLike[i]] * t;
+          shakeY[r] = shakeY[lentLike[i]] * t;
+        } else {
+          x[r] = rimX[i];
+          height[r] = rimH[i];
+          shakeX[r] = 0;
+          shakeY[r] = 0;
+        }
+      }
+    }
+
+    return active || stale || calls.length > 0 || trembling || lent > 0 || lendLevel > 0;
   }
 
   return {
@@ -521,6 +589,16 @@ export function createSand(release, traced, outline) {
     gesturing: () => gesturing,
     gestureLevel: () => gestureLevel,
     rimGone: () => rimGone,
+    // How many grains of the rim are away from it, and the coarse grain
+    // that grain i of the rim settles beside.
+    lent: () => lent,
+    lentTo: (i) => lentTo[i],
+    // How far the grain of the rim furthest from its place in the rim is.
+    rimAway: () => {
+      let furthest = 0;
+      for (let i = 0; i < rimCount; i += 1) furthest = Math.max(furthest, Math.hypot(x[moving + i] - rimX[i], height[moving + i] - rimH[i]));
+      return furthest;
+    },
     isTrembling: () => trembling,
   };
 }
