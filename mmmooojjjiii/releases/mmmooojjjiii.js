@@ -3,8 +3,8 @@
 // them: one for the three columns left of the egg's middle line, one for
 // the three right of it. A finger that plays a note calls that emoji: the
 // sand takes its picture, beginning at the finger and spreading outward
-// for as long as the note sounds, so that a short note changes only a part
-// of the egg and leaves it in two pictures at once. No sand is made or
+// slowly for as long as the note sounds, so that playing leaves the egg in
+// several pictures at once and only a long hold brings one emoji whole. No sand is made or
 // lost: every grain has a place in each of the sixteen pictures and flows
 // from one to the next. How far the finger is from the middle line says
 // how lively the sand is meanwhile, and a note held long makes the emoji
@@ -81,14 +81,14 @@ export default {
     opensOn: 'nodding', // the picture every visit opens on, and the broom brings back
     // A call: the picture spreads from the finger.
     call: {
-      mmPerSecond: 45, // stand-in: how fast it spreads while its note sounds (the whole egg in a little over a second)
-      leastMm: 15, // stand-in: after the shortest tap it still spreads this far (about a third of the egg)
+      mmPerSecond: 12, // stand-in: how fast it spreads while its note sounds (the whole egg in three to four seconds)
+      leastMm: 7, // stand-in: after the shortest tap it still spreads this far
     },
     // A grain that the call has reached flows to its new place.
     flow: {
-      seconds: 0.4, // stand-in: how long it takes,
+      seconds: 0.8, // stand-in: how long it takes,
       uneven: 0.25, //   for each grain this share more or less
-      coarseLaterSeconds: 0.15, // stand-in: the coarse grains (eyes and mouths) set out this much later
+      coarseLaterSeconds: 0.3, // stand-in: the coarse grains (eyes and mouths) set out this much later
     },
     sweepSeconds: 1, // stand-in: the broom brings the opening picture back in about this long
     // The stream: the called picture's dust travels along rings round the
@@ -130,7 +130,7 @@ export default {
     // A call is made once its note has sounded this long, or has ended with
     // no second finger down: the first of two fingers that tune calls nothing.
     callAfterSeconds: 0.05,
-    longHoldSeconds: 2, // stand-in: a note held this long, its emoji filling the egg, begins the gesture
+    longHoldSeconds: 2, // stand-in: once its emoji fills the egg, a note held this much longer begins the gesture
     trembleMm: [0.02, 0.07], // while a note sounds the sand trembles: for the lightest and the hardest press
   },
 

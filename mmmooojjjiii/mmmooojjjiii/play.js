@@ -8,8 +8,8 @@
 // the note sounds. How far the finger's column is from the middle line
 // says how lively the sand of the called emoji is meanwhile: beside the
 // line it lies still, one column out it streams slowly, at the egg's edge
-// quickly. Once the emoji fills the egg and its note has been held long
-// enough, it does its gesture until the finger lifts or plays another
+// quickly. Once the emoji fills the egg and its note is held a while
+// longer, it does its gesture until the finger lifts or plays another
 // emoji. While any note sounds the sand trembles. A note kept by the drone
 // button alone only keeps the sand trembling.
 //
@@ -34,6 +34,7 @@ export function createPlay(release, sand) {
   let wasPlayed = false;
   let playing = -1; // the picture of the note a finger plays, or -1
   let heldSeconds = 0; // how long that note has been held
+  let wholeSeconds = 0; //   and for how much of that its emoji has filled the egg
   let lively = 0; // how lively the finger's column is: 0 still, 1 slow, 2 quick
   let waiting = null; // a call not made yet: its picture, where its note began, and how long ago
 
@@ -62,6 +63,7 @@ export function createPlay(release, sand) {
         waiting = { picture, x: note.x, height: note.height, seconds: 0 };
         playing = picture;
         heldSeconds = 0;
+        wholeSeconds = 0;
       }
       heldSeconds += dt;
       // How many columns the finger is from the middle line: 0, 1 or 2.
@@ -72,7 +74,9 @@ export function createPlay(release, sand) {
       }
       if (!waiting) {
         stream = (right ? -1 : 1) * settings.streamMmPerSecond[Math.min(lively, settings.streamMmPerSecond.length - 1)];
-        gesture = heldSeconds >= settings.longHoldSeconds && sand.whole() === picture && (sand.settled() || sand.gesturing() === picture);
+        if (sand.whole() === picture) wholeSeconds += dt;
+        else wholeSeconds = 0;
+        gesture = wholeSeconds >= settings.longHoldSeconds && (sand.settled() || sand.gesturing() === picture);
       }
     } else {
       // The note has ended before its call was made: a short tap calls,
@@ -81,6 +85,7 @@ export function createPlay(release, sand) {
       waiting = null;
       playing = -1;
       heldSeconds = 0;
+      wholeSeconds = 0;
     }
     wasPlayed = played;
     const [light, hard] = settings.trembleMm;
@@ -93,6 +98,7 @@ export function createPlay(release, sand) {
     sweep: () => sand.sweep(),
     playing: () => playing,
     heldSeconds: () => heldSeconds,
+    wholeSeconds: () => wholeSeconds,
     lively: () => lively,
     places,
   };

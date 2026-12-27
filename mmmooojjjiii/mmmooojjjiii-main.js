@@ -217,7 +217,7 @@ export function start(release) {
       `hidden UI ${ui.isOpen() ? 'open' : 'closed'}  ground ${look.ground()}`,
       `sand ${sand.coarse} grains and ${sand.moving - sand.coarse} of dust, rim ${sand.count - sand.moving}`,
       `called ${sand.names[sand.called()]} (${sand.share(sand.called())})  ${whole < 0 ? 'mixed' : `all ${sand.names[whole]}`}  spreading ${sand.spreading()} to ${sand.reachMm().toFixed(0)} mm`,
-      `held ${play.heldSeconds().toFixed(1)} s  lively ${play.lively()}  stream ${sand.streamSpeed().toFixed(1)} mm/s  gesture ${doing < 0 ? 'none' : `${sand.names[doing]} ${sand.gestureLevel().toFixed(2)}`}  rim ${sand.rimGone().toFixed(1)}`,
+      `held ${play.heldSeconds().toFixed(1)} s, whole ${play.wholeSeconds().toFixed(1)} s  lively ${play.lively()}  stream ${sand.streamSpeed().toFixed(1)} mm/s  gesture ${doing < 0 ? 'none' : `${sand.names[doing]} ${sand.gestureLevel().toFixed(2)}`}  rim ${sand.rimGone().toFixed(1)}`,
     ].concat(instrument.readings());
   }
 
