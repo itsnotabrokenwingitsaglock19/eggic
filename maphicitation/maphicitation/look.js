@@ -10,7 +10,7 @@ export function createLook(release, sand) {
   const settings = release.look;
   const size = { heightMm: release.surface.heightMm, halfWidthMm: release.surface.widthMm / 2 };
   const board = createBoardLook(release);
-  const paint = createGrainPainter(settings, sand, size);
+  const paint = createGrainPainter(settings, sand.seen, size);
   let sheet = null; // { scale, canvas, ink, image, pixels, width, height, leftMm, topMm }
 
   // The sheet for a scale: made anew only when the scale changes.

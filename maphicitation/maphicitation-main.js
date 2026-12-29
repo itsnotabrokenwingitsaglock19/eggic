@@ -273,7 +273,7 @@ export function start(release) {
       `view ${view.width} x ${view.height}  ${view.placement.pxPerMm.toFixed(3)} px/mm`,
       `touches ${touches.list().length}  playing ${instrument.nowPlaying().length}`,
       `settings ${panel.isOpen() ? 'open' : 'closed'}  colour ${look.colour().name}  lit ${look.lit().length}  cream ${look.cream().toFixed(2)}`,
-      `sand ${sand.count} grains  frame ${frameMs.toFixed(1)} ms  ${sand.whole() < 0 ? 'mixed' : `all ${sand.names[sand.whole()]}`}  calls ${sand.calls()}  gesture ${sand.gesturing() < 0 ? 'none' : sand.names[sand.gesturing()]}  surge ${play.surge().toFixed(2)}`,
+      `sand ${sand.count} + ${sand.staying()} grains  frame ${frameMs.toFixed(1)} ms  ${sand.whole() < 0 ? 'mixed' : `all ${sand.names[sand.whole()]}`}  calls ${sand.calls()}  gesture ${sand.gesturing() < 0 ? 'none' : sand.names[sand.gesturing()]}  surge ${play.surge().toFixed(2)}`,
     ].concat(instrument.readings());
   }
 

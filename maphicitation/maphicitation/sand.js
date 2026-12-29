@@ -1,7 +1,8 @@
 // The sand of maphicitation: the same grains lie in sixteen pictures over
 // the whole board, and two fingers may call pictures at once. Plain
 // arithmetic, no browser parts; the look (src/maphicitation/look.js) reads
-// `x`, `height`, `shakeX`, `shakeY`, `shade`, `coarse` and `count`.
+// `seen`: the `x`, `height`, `shakeX`, `shakeY`, `shade`, `coarse` and
+// `count` of all the sand there is to see.
 //
 // It follows the sand of mmmooojjjiii (src/mmmooojjjiii/sand.js), without
 // the egg's rim. Every grain has a place in each picture and at any time
@@ -9,6 +10,14 @@
 // sand lies nearest the finger and spreads outward while its note sounds;
 // every grain whose place it reaches flows there. A call that stops on its
 // way leaves the board in several pictures at once. No grain is made or lost.
+//
+// So a picture breaks up where its grains are called away. That its holes
+// are not quite empty, a share of its sand (`stay.share`) stays there all
+// the same: grains of their own, beside the ones above, that lie in the
+// parts of a picture that have been called away from it while the place is
+// still the picture's own. Every place on the board is owned by the picture
+// whose call reached it last. When another picture's call reaches the place,
+// or the grain itself comes back, the staying grain goes.
 //
 // Two calls at once share the board: of two that are both going on, each
 // has the places nearer to where its own finger called. So they spread until
@@ -53,11 +62,22 @@ export function createSand(release, pictures) {
   if (home < 0) throw new Error(`no picture is named ${settings.opensOn}`);
   const random = seeded(settings.seed);
 
-  const x = new Float32Array(count);
-  const height = new Float32Array(count);
-  const shakeX = new Float32Array(count);
-  const shakeY = new Float32Array(count);
-  const shade = new Uint8Array(count);
+  // Each list has room before the grains for the coarse grains that stay in
+  // the holes, filled from its end backwards, and behind them for the dust
+  // that stays; so the coarse sand and the dust each lie together.
+  const before = pictures.length * coarse;
+  const room = before + count + pictures.length * dustCount * Math.min(1, settings.stay.share * 1.2);
+  const grainsOf = (list) => list.subarray(before, before + count);
+  const allX = new Float32Array(room);
+  const allHeight = new Float32Array(room);
+  const allShakeX = new Float32Array(room);
+  const allShakeY = new Float32Array(room);
+  const allShade = new Uint8Array(room);
+  const x = grainsOf(allX);
+  const height = grainsOf(allHeight);
+  const shakeX = grainsOf(allShakeX);
+  const shakeY = grainsOf(allShakeY);
+  const shade = grainsOf(allShade);
   for (let g = 0; g < count; g += 1) shade[g] = Math.floor(random() * settings.shades);
 
   // Every grain's place in every picture: x, height, x, height, ...
@@ -263,6 +283,114 @@ export function createSand(release, pictures) {
     }
   }
 
+  // ---- whose place it is ------------------------------------------------------
+  // The board in small squares, each owned by the picture whose call reached
+  // it last (of two calls going on, the nearer).
+  const SQUARE_MM = 0.5;
+  const halfWide = release.surface.widthMm / 2;
+  const across = Math.ceil(release.surface.widthMm / SQUARE_MM);
+  const up = Math.ceil(release.surface.heightMm / SQUARE_MM);
+  const owner = new Uint8Array(across * up).fill(home);
+  const ownedBy = new Int32Array(across * up); // the number of the call that reached it
+  const squareAt = (px, ph) =>
+    Math.min(up - 1, Math.max(0, Math.floor(ph / SQUARE_MM))) * across + Math.min(across - 1, Math.max(0, Math.floor((px + halfWide) / SQUARE_MM)));
+
+  function own() {
+    for (let square = 0; square < owner.length; square += 1) {
+      const px = ((square % across) + 0.5) * SQUARE_MM - halfWide;
+      const ph = (Math.floor(square / across) + 0.5) * SQUARE_MM;
+      let best = null;
+      let least = Infinity;
+      for (const one of calls) {
+        const away = Math.hypot(px - one.x, ph - one.height);
+        // Nearer to another finger that sounds: that one's, now or soon.
+        if (away >= least && !(best && one.sounding && !best.sounding)) continue;
+        if (best && best.sounding && !one.sounding) continue;
+        best = one;
+        least = away;
+      }
+      if (!best || ownedBy[square] > best.number && !best.sounding) continue;
+      if (best.reached < count && least > best.nearest + best.radius) continue;
+      owner[square] = best.picture;
+      ownedBy[square] = best.number;
+    }
+  }
+
+  // ---- the sand that stays in the holes ------------------------------------------
+  // For each picture, the grains of it that may stay, and what each does:
+  // nothing, about to come at a time, lying there, about to go at a time.
+  const NOT = 0;
+  const COMING = 1;
+  const THERE = 2;
+  const GOING = 3;
+  const chance = seeded(settings.seed + 1);
+  const stays = pictures.map((_, p) => {
+    const which = [];
+    for (let g = 0; g < count; g += 1) if (chance() < settings.stay.share) which.push(g);
+    return {
+      which: Int32Array.from(which),
+      square: Uint16Array.from(which, (g) => squareAt(seats[p][2 * g], seats[p][2 * g + 1])),
+      late: Float32Array.from(which, () => chance() * settings.stay.withinSeconds),
+      state: new Uint8Array(which.length),
+      due: new Float64Array(which.length),
+      some: false, // whether any is there, coming or going
+    };
+  });
+  let stayCoarse = 0; // how many lie there now
+  let stayDust = 0;
+  let changing = false; // some are coming or going
+
+  // What each of them does now, and the lists of the ones that lie there.
+  function settleStays() {
+    const mine = new Uint8Array(pictures.length);
+    for (let square = 0; square < owner.length; square += 1) mine[owner[square]] = 1;
+    stayCoarse = 0;
+    stayDust = 0;
+    changing = false;
+    for (let p = 0; p < stays.length; p += 1) {
+      const { which, square, late, state, due } = stays[p];
+      if (!stays[p].some && (!mine[p] || inPicture[p] === count)) continue;
+      let some = false;
+      for (let i = 0; i < which.length; i += 1) {
+        const g = which[i];
+        const back = pic[g] === p;
+        if (!back && owner[square[i]] === p) {
+          if (state[i] === NOT) {
+            // At once where the grain itself has only now set out from here.
+            const leaves = flowing[g] && clock <= flowAt[g] + 0.05;
+            state[i] = leaves ? THERE : COMING;
+            due[i] = clock + late[i];
+          } else if (state[i] === GOING) state[i] = THERE;
+        } else if (state[i] === COMING) state[i] = NOT;
+        else if (state[i] === THERE) {
+          state[i] = GOING;
+          due[i] = back && flowing[g] ? flowAt[g] + flowFor[g] : clock + late[i];
+        }
+        if (state[i] === NOT) continue;
+        some = true;
+        if (state[i] !== THERE && clock >= due[i]) state[i] = state[i] === COMING ? THERE : NOT;
+        if (state[i] === COMING || state[i] === GOING) changing = true;
+        if (state[i] === THERE || state[i] === GOING) {
+          let to;
+          if (g < coarse) {
+            stayCoarse += 1;
+            to = before - stayCoarse;
+          } else {
+            to = before + count + stayDust;
+            stayDust += 1;
+          }
+          placeIn(p, g);
+          allX[to] = at[0];
+          allHeight[to] = at[1];
+          allShade[to] = shade[g];
+          allShakeX[to] = shakeX[g];
+          allShakeY[to] = shakeY[g];
+        }
+      }
+      stays[p].some = some;
+    }
+  }
+
   function spread(dt, holding) {
     let ended = false;
     for (const one of calls) one.sounding = one.id !== null && holding.includes(one.id);
@@ -291,6 +419,7 @@ export function createSand(release, pictures) {
       calls.splice(n, 1);
       ended = true;
     }
+    if (calls.length > 0) own();
     if (ended) resume();
   }
 
@@ -320,6 +449,7 @@ export function createSand(release, pictures) {
   // Returns whether anything is still moving.
   function step(dt, { holding = [], streams = [], trembleMm = 0, coarseTrembleMm = trembleMm, gesture = -1 } = {}) {
     clock += dt;
+    const calling = calls.length > 0;
     spread(dt, holding);
 
     // The streams rise and fall gently.
@@ -383,6 +513,7 @@ export function createSand(release, pictures) {
         height[g] = ph;
       }
     }
+    if (active || calling || changing) settleStays();
 
     // The trembling, drawn anew every so often while a note sounds.
     if (trembleMm > 0 || coarseTrembleMm > 0) {
@@ -396,18 +527,36 @@ export function createSand(release, pictures) {
           shakeX[g] = far * bells[(a + g) & (BELLS - 1)];
           shakeY[g] = far * bells[(b + 3 * g) & (BELLS - 1)];
         }
+        for (let n = before - stayCoarse; n < before + count + stayDust; n += 1) {
+          if (n === before) n += count;
+          const far = n < before ? coarseTrembleMm : trembleMm;
+          allShakeX[n] = far * bells[(a + 7 * n) & (BELLS - 1)];
+          allShakeY[n] = far * bells[(b + 5 * n) & (BELLS - 1)];
+        }
       }
       trembling = true;
     } else if (trembling) {
-      shakeX.fill(0);
-      shakeY.fill(0);
+      allShakeX.fill(0);
+      allShakeY.fill(0);
       trembling = false;
     }
 
-    return active || stale || calls.length > 0 || trembling;
+    return active || stale || changing || calls.length > 0 || trembling;
   }
 
+  // All the sand there is to see: the grains and those that stay.
+  const seen = {
+    get x() { return allX.subarray(before - stayCoarse); },
+    get height() { return allHeight.subarray(before - stayCoarse); },
+    get shakeX() { return allShakeX.subarray(before - stayCoarse); },
+    get shakeY() { return allShakeY.subarray(before - stayCoarse); },
+    get shade() { return allShade.subarray(before - stayCoarse); },
+    get coarse() { return stayCoarse + coarse; },
+    get count() { return stayCoarse + count + stayDust; },
+  };
+
   return {
+    seen,
     x,
     height,
     shakeX,
@@ -428,6 +577,9 @@ export function createSand(release, pictures) {
     share: (p) => inPicture[p],
     pictureOf: (g) => pic[g],
     calls: () => calls.length,
+    // How many grains stay in the holes, and which picture owns a place.
+    staying: () => stayCoarse + stayDust,
+    ownerAt: (px, ph) => owner[squareAt(px, ph)],
     streamSpeed: (p) => speed[p],
     gesturing: () => gesturing,
     gestureLevel: () => gestureLevel,

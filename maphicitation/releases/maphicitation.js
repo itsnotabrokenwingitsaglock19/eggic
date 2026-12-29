@@ -40,6 +40,11 @@ export default {
       uneven: 0.25, //   for each grain this share more or less
       coarseLaterSeconds: 0.3, // stand-in: the coarse grains set out this much later
     },
+    // The sand that stays where a picture breaks up.
+    stay: {
+      share: 0.25, // this share of a picture's sand (S's choice)
+      withinSeconds: 0.8, // stand-in: they come and go one by one within this time
+    },
     // The stream: the dust of the called picture's head travels along rings
     // round the head's middle.
     stream: {
