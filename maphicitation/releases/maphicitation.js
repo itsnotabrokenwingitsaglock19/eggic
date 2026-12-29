@@ -125,10 +125,10 @@ export default {
     '07': [
       { kind: 'swing', where: { box: [7, 27, 22, 36.8], soft: 2.5 }, pivot: [7, 29], degrees: 7, seconds: 0.6 },
     ],
-    // It pumps its fists, in turn.
+    // It nods along, and its hanging hand swings.
     '08': [
-      { kind: 'bob', where: { box: [-27, -7, 14, 30], soft: 3 }, by: [0, 2], seconds: 0.5, every: 1, oneWay: true },
-      { kind: 'bob', where: { box: [7.5, 27, 15, 34], soft: 3 }, by: [0, 2], seconds: 0.5, every: 1, delay: 0.5, oneWay: true },
+      { kind: 'bob', where: { box: [-30, 30, 30, 62], soft: 6 }, by: [0.5, -1.4], seconds: 0.6, oneWay: true },
+      { kind: 'swing', where: { box: [-27, -14.5, 12, 29], soft: 2.5 }, pivot: [-19, 28], degrees: 6, seconds: 1.2 },
     ],
     // It wiggles the hand at its nose, and its tail flicks.
     '09': [
@@ -155,20 +155,21 @@ export default {
       { kind: 'swing', where: { box: [6, 21, 44.5, 60], soft: 2.5 }, pivot: [8, 45], degrees: -9, seconds: 0.7, every: 1.6, oneWay: true },
       { kind: 'swing', where: { box: [-27, 1, 24, 33], soft: 2 }, pivot: [1, 29], degrees: 4, seconds: 1.6 },
     ],
-    // It shakes its open hands, in turn.
+    // It waves its raised hand, and its foot taps.
     '14': [
-      { kind: 'swing', where: { box: [8.5, 27, 19, 40], soft: 3 }, pivot: [10, 33], degrees: 7, seconds: 0.6 },
-      { kind: 'swing', where: { box: [-5, 9, 12.5, 32], soft: 2.5 }, pivot: [-3, 25], degrees: 8, seconds: 0.6, delay: 0.3 },
+      { kind: 'swing', where: { box: [-27, -6, 44, 60], soft: 2.5 }, pivot: [-19.5, 45.5], degrees: 9, seconds: 0.7 },
+      { kind: 'swing', where: { box: [-1, 18, -2, 10], soft: 3 }, pivot: [-2, 5], degrees: 9, seconds: 0.35, every: 0.7, oneWay: true },
     ],
     // It swings its fist, and its other hand waves.
     '15': [
       { kind: 'swing', where: { box: [2, 27, 31, 48], soft: 3 }, pivot: [2, 40], degrees: 5, seconds: 1 },
       { kind: 'swing', where: { box: [-27, -14.5, 16, 43], soft: 2 }, pivot: [-17, 28], degrees: 4, seconds: 0.5 },
     ],
-    // It pumps its fists, in turn.
+    // It draws its bow along itself, and its foot taps.
     '16': [
-      { kind: 'bob', where: { box: [-27, -9, 24, 38], soft: 3.5 }, by: [0, 2.4], seconds: 0.45, every: 0.9, oneWay: true },
-      { kind: 'bob', where: { box: [10, 27, 28.5, 42], soft: 3 }, by: [0, 2.4], seconds: 0.45, every: 0.9, delay: 0.45, oneWay: true },
+      { kind: 'bob', where: { box: [-27, -6.5, 18, 48], soft: 3 }, by: [0.6, 2.1], seconds: 1 },
+      { kind: 'bob', where: { box: [-27, 1, 45, 66], soft: 3 }, by: [0.6, 2.1], seconds: 1 },
+      { kind: 'swing', where: { box: [7.5, 24, -2, 7.5], soft: 2 }, pivot: [7, 2], degrees: 9, seconds: 0.4, every: 1, oneWay: true },
     ],
   },
 
