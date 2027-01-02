@@ -33,7 +33,9 @@
 // Two things a release may add (maphicoloric does). A picture may say the
 // shade every grain has while it lies in it (`shades`): then a grain takes
 // its shade from the picture it belongs to, at once when it is called, and
-// a grain that stays has the shade of the picture it stays in. And a picture
+// a grain that stays has the shade of the picture it stays in. Such a picture's
+// shades stay where the picture has them: dust that streams round its head
+// shows the shade of the place it passes. And a picture
 // may come later: one given without its grains has its number and its name,
 // and can be called once `load` has brought it.
 import { createGesture } from '../mmmooojjjiii/gestures.js';
@@ -187,10 +189,14 @@ export function createSand(release, given) {
   }
 
   const at = new Float32Array(2); // a place worked out: x, height
+  // The grain whose own place in the picture that place is, or is nearest
+  // to: the grain itself, but for dust that has streamed on to another's.
+  let atSeatOf = 0;
 
   // Where grain g lies in picture p, as far as that picture has streamed.
   function placeIn(p, g) {
     const place = seats[p];
+    atSeatOf = g;
     if (g >= coarse && shift[p] !== 0) {
       const ring = rings[p];
       const i = g - coarse;
@@ -211,6 +217,7 @@ export function createSand(release, given) {
         const s = step > settings.stream.hopMm ? (t < 0.5 ? 0 : 1) : t;
         at[0] = place[a] + (place[b] - place[a]) * s;
         at[1] = place[a + 1] + (place[b + 1] - place[a + 1]) * s;
+        atSeatOf = (s < 0.5 ? a : b) / 2;
         return;
       }
     }
@@ -402,7 +409,7 @@ export function createSand(release, given) {
           placeIn(p, g);
           allX[to] = at[0];
           allHeight[to] = at[1];
-          allShade[to] = tints[p] ? tints[p][g] : shade[g];
+          allShade[to] = tints[p] ? tints[p][atSeatOf] : shade[g];
           allShakeX[to] = shakeX[g];
           allShakeY[to] = shakeY[g];
         }
@@ -513,6 +520,9 @@ export function createSand(release, given) {
       for (let g = 0; g < count; g += 1) {
         const p = pic[g];
         placeIn(p, g);
+        // A picture's colours stay where the picture has them: dust that
+        // streams shows the shade of the place it passes.
+        if (tints[p]) shade[g] = tints[p][atSeatOf];
         let px = at[0];
         let ph = at[1];
         if (p === gesturing) {
