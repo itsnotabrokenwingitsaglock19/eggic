@@ -14,6 +14,12 @@
 // another picture is called. While any note sounds the sand trembles, and a
 // finger that slides sideways makes the dust shake hard. A note kept by the
 // drone button alone only keeps the sand trembling.
+//
+// Which two pictures a note has is a table, the release's `places`. A
+// release with several such tables, its layouts, changes the one in use
+// with `use`: the sand stays as it lies, and the next note calls its
+// picture of the new table. A picture the release gives no gesture lies
+// still when it is held whole.
 
 const clamp01 = (value) => Math.min(1, Math.max(0, value));
 const toward = (dt, seconds) => 1 - Math.exp((-3 * dt) / seconds);
@@ -21,14 +27,22 @@ const toward = (dt, seconds) => 1 - Math.exp((-3 * dt) / seconds);
 // release: the release's settings. sand: src/maphicitation/sand.js.
 export function createPlay(release, sand) {
   const settings = release.play;
-  const places = {};
-  for (const [note, pair] of Object.entries(settings.places)) {
-    places[note] = pair.map((name) => {
-      const p = sand.names.indexOf(name);
-      if (p < 0) throw new Error(`no picture is named ${name}`);
-      return p;
-    });
-  }
+  // A table of places by the pictures' numbers in the sand.
+  const placesOf = (table) => {
+    const found = {};
+    for (const [note, pair] of Object.entries(table)) {
+      found[note] = pair.map((name) => {
+        const p = sand.names.indexOf(name);
+        if (p < 0) throw new Error(`no picture is named ${name}`);
+        return p;
+      });
+    }
+    return found;
+  };
+  let places = placesOf(settings.places);
+  // Whether each picture has a gesture.
+  const gestures = release.gestures || {};
+  const hasGesture = sand.names.map((name) => !!gestures[name]);
 
   const fingers = new Map(); // finger id -> { picture, x, speed }: what it calls, where it was, how fast it slides
   let wholeSeconds = 0; // how long the picture of a finger has filled the board under it
@@ -74,7 +88,10 @@ export function createPlay(release, sand) {
       if (sand.whole() === picture) holdsWhole = picture;
     }
     wholeSeconds = holdsWhole >= 0 ? wholeSeconds + dt : 0;
-    const gesture = wholeSeconds >= settings.longHoldSeconds && (sand.settled() || sand.gesturing() === holdsWhole) ? holdsWhole : -1;
+    const gesture =
+      holdsWhole >= 0 && hasGesture[holdsWhole] && wholeSeconds >= settings.longHoldSeconds && (sand.settled() || sand.gesturing() === holdsWhole)
+        ? holdsWhole
+        : -1;
 
     const goal = clamp01((fastest - slide.fromMmPerSecond) / (slide.fullMmPerSecond - slide.fromMmPerSecond));
     surge += (goal - surge) * toward(dt, goal > surge ? slide.riseSeconds : slide.calmSeconds);
@@ -95,6 +112,16 @@ export function createPlay(release, sand) {
     step,
     wholeSeconds: () => wholeSeconds,
     surge: () => surge,
-    places,
+    get places() {
+      return places;
+    },
+    // From now on the notes have the pictures of this table. Nothing is
+    // called by it: the sand stays as it lies. A finger that is playing
+    // calls its picture of the new table at the next step.
+    use(table) {
+      places = placesOf(table);
+      fingers.clear();
+      wholeSeconds = 0;
+    },
   };
 }
